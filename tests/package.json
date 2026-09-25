@@ -29,6 +29,7 @@
     "@introspection-sdk/aauth-person-server": "workspace:*",
     "@introspection-sdk/aauth-protocol": "workspace:*",
     "@introspection-sdk/aauth-resource": "workspace:*",
+    "@introspection-sdk/browser-agent": "workspace:*",
     "@introspection-sdk/introspection-node": "workspace:*",
     "@introspection-sdk/introspection-pi": "workspace:*",
     "@introspection-sdk/types": "workspace:*",
