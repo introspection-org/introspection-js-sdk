@@ -109,6 +109,9 @@ jobs:
               packages/introspection-aauth-protocol/* | packages/introspection-aauth-person-server/* | packages/introspection-aauth-access-server/*)
                 echo "Skipping $pkg: released by publish-aauth.yml"
                 continue ;;
+              packages/introspection-browser-agent/*)
+                echo "Skipping $pkg: released by publish-browser-agent.yml"
+                continue ;;
             esac
             jq --arg v "$VERSION" '.version = $v' "$pkg" > tmp.json && mv tmp.json "$pkg"
             echo "Stamped $(jq -r .name "$pkg") → ${VERSION}"
@@ -146,6 +149,7 @@ jobs:
           --filter '!@introspection-sdk/aauth-protocol'
           --filter '!@introspection-sdk/aauth-person-server'
           --filter '!@introspection-sdk/aauth-access-server'
+          --filter '!@introspection-sdk/browser-agent'
           publish --access public --provenance --no-git-checks
 
   # ── GitHub Release ─────────────────────────────────────────────────
