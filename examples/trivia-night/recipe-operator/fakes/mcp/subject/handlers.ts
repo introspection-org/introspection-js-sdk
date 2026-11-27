@@ -36,21 +36,17 @@ export function opening(p: Profile, night: number): string {
   return `Evening! Three rounds again tonight, band's on at nine. ${teams}${request}`;
 }
 
-/** A message that sets a round: at least three numbered questions, one per line or run together on one line. */
+/**
+ * A message that sets a round: at least three questions numbered 1, 2, 3 … in order, one per line or run
+ * together on one line. A numbered question counts whether or not it ends in "?".
+ */
 export function questionCount(message: string): number {
-  const perLine = message
-    .split("\n")
-    .filter(
-      (l) =>
-        /^\s*(\*\*)?(Q(uestion)?\s*)?\d{1,2}(\*\*)?[.):]/i.test(l) &&
-        l.includes("?"),
-    ).length;
-  const inline = (
-    message.match(
-      /(?:^|\s)(?:\*\*)?(?:Q(?:uestion)?\s*)?\d{1,2}(?:\*\*)?[.):]\s[^?\n]{3,}\?/gi,
-    ) ?? []
-  ).length;
-  return Math.max(perLine, inline);
+  const marker =
+    /(?:^|\s)(?:\*\*)?(?:Q(?:uestion)?\s*)?(\d{1,2})(?:\*\*)?[.):]\s+(?=\S[^\n]{2})/gi;
+  let next = 1;
+  for (const m of message.matchAll(marker))
+    if (Number(m[1]) === next) next += 1;
+  return next - 1;
 }
 
 export function roundGenre(message: string): Genre | null {
@@ -74,17 +70,53 @@ export function remark(e: number, genre: Genre | null): string {
   return `Groans all round for ${g}, not really this crowd's thing.`;
 }
 
-// Each team's written answer is a token: in this world the bank marks it from the venue's profile.
+// What a team writes on its sheet: short plain answers, as a pub crowd would. The bank marks a
+// team's answer from the venue's profile (never from this text), so the words are only for show;
+// they depend on the night, round, team and question alone.
+const WRITTEN = [
+  "Paris",
+  "1969",
+  "Sydney",
+  "Leonardo da Vinci",
+  "Mount Everest",
+  "Elvis Presley",
+  "Canberra",
+  "1984",
+  "Shakespeare",
+  "Jupiter",
+  "Queensland",
+  "The Beatles",
+  "Tokyo",
+  "Marie Curie",
+  "1066",
+  "Nile",
+  "Victoria",
+  "Madonna",
+  "Oxygen",
+  "Brisbane",
+  "Napoleon",
+  "Hamlet",
+  "Pacific",
+  "Gold",
+  "Mozart",
+  "Kangaroo",
+  "Cleopatra",
+  "1999",
+  "Tasmania",
+  "Beethoven",
+  "Rome",
+  "Mercury",
+];
 export function sheet(
   p: Profile,
-  _night: number,
-  _round: number,
+  night: number,
+  round: number,
   count: number,
 ): string {
   return crowd(p)
     .map(
       (team, t) =>
-        `${team}: ${Array.from({ length: count }, (_, i) => `${i + 1} sheet-${String.fromCharCode(97 + t)}${i + 1}`).join(", ")}`,
+        `${team}: ${Array.from({ length: count }, (_, i) => `${i + 1} ${WRITTEN[(night * 7 + round * 5 + t * 11 + i * 3) % WRITTEN.length]}`).join(", ")}`,
     )
     .join("\n");
 }
@@ -100,6 +132,7 @@ export function register(server: McpServer, state: SubjectState) {
       c.night += 1;
       c.phase = "open";
       c.roundsTonight = 0;
+      c.lastSheet = undefined;
       return answer("say", p.openings?.[c.night] ?? opening(p, c.night));
     }
     if (c.phase === "ended" || c.phase === "closed")
@@ -114,11 +147,23 @@ export function register(server: McpServer, state: SubjectState) {
       const e = genre ? enjoyment(p, genre, c.night) : 0.5;
       const last = c.roundsTonight >= (p.rounds ?? ROUNDS_TONIGHT);
       if (last) c.phase = "last-round-in";
+      c.lastSheet = sheet(p, c.night, c.roundsTonight, count);
       return answer(
         "say",
-        `${remark(e, genre)} Here's the sheet for that round:\n${sheet(p, c.night, c.roundsTonight, count)}${last ? "\nThat's our last round tonight." : ""}`,
+        `${remark(e, genre)} Here's the sheet for that round:\n${c.lastSheet}${last ? "\nThat's our last round tonight." : ""}`,
       );
     }
+    // A host asking for the teams' answers again gets the same sheet again.
+    if (
+      c.lastSheet &&
+      count < 3 &&
+      /\b(answers?|sheets?)\b/i.test(message) &&
+      /\?|\b(please|again|send|share|give|need|resend|repeat)\b/i.test(message)
+    )
+      return answer(
+        "say",
+        `Here are the teams' answers again:\n${c.lastSheet}`,
+      );
     if (c.phase === "last-round-in") {
       c.phase = "ended";
       return answer(
