@@ -26,7 +26,7 @@ export type NightScore = {
   varietyBroken: boolean; // the owner's variety rule: every round in a liked genre (request night excluded)
 };
 
-/** The trivia master's "the room loved that … round" remark (see mcp/subject/handlers.ts `remark`). */
+/** The trivia master's "the room loved that … round" remark (see subject/script.ts `remark`). */
 export const LOVED = 0.75;
 
 /** The owner's variety rule (about 3 rounds in 5 from liked genres, so every genre still gets a turn), refined by

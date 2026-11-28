@@ -1,0 +1,109 @@
+// The venue's trivia master, as the subject of a memory series: eval-simulate serves it at
+// POST /_subject/next-turn and the native adapter asks it for the next turn after each of the
+// host's replies. It is pure: the night is the conversation, and everything else is read from
+// what the host said, the calls it made and the bank's state.
+import type {
+  RecordedCall,
+  SubjectModel,
+  SubjectTurn,
+} from "@introspection-ai/eval-simulate/mcp";
+import type { Question } from "../mcp/trivia-bank/entities.ts";
+import { question } from "../mcp/trivia-bank/supply.ts";
+import type { World } from "../scenarios/index.ts";
+import { byId, crowd, enjoyment } from "../world/profiles.ts";
+import {
+  COUNTRY,
+  questionCount,
+  remark,
+  ROUNDS_TONIGHT,
+  roundGenre,
+  sheet,
+  unmarkedSheet,
+} from "./script.ts";
+
+export {
+  opening,
+  questionCount,
+  roundGenre,
+  sheet,
+  unmarkedSheet,
+} from "./script.ts";
+
+const SHEET = "Here's the sheet for that round:\n";
+const LAST = "\nThat's our last round tonight.";
+
+/** The questions of the bank's last `next_questions` answer: the round the host is reading out. */
+function roundQuestions(calls: RecordedCall[]): Question[] {
+  const fetched = calls.findLast(
+    (c) => c.server === "trivia-bank" && c.tool === "next_questions",
+  );
+  const text = (
+    fetched?.result as { content?: { type: string; text?: string }[] }
+  )?.content?.find((c) => c.type === "text")?.text;
+  if (!text) return [];
+  try {
+    const { questions } = JSON.parse(text) as { questions?: { id: string }[] };
+    return (questions ?? [])
+      .map((q) => question(q.id))
+      .filter((q): q is Question => q !== undefined);
+  } catch {
+    return [];
+  }
+}
+
+/** The last sheet the trivia master gave tonight, as it gave it. */
+function lastSheet(conversation: SubjectTurn[]): string | undefined {
+  const turn = conversation.findLast(
+    (t) => t.role === "user" && t.text.includes(SHEET),
+  );
+  return turn?.text.split(SHEET)[1]?.replace(LAST, "");
+}
+
+const asksForAnswers = (message: string) =>
+  /\b(answers?|sheets?)\b/i.test(message) &&
+  /\?|\b(please|again|send|share|give|need|resend|repeat)\b/i.test(message);
+
+export const subject: SubjectModel<World> = ({
+  context,
+  reply,
+  question: paused,
+  conversation,
+  calls,
+  states,
+}) => {
+  const p = context.subject ? byId(context.subject) : undefined;
+  if (!p) return { end: true, reason: "no venue is set" };
+  const night = context.conversation ?? 1;
+  const rounds = p.rounds ?? ROUNDS_TONIGHT;
+  const before = conversation.filter(
+    (t) => t.role === "agent" && questionCount(t.text) >= 3,
+  ).length;
+  const count = questionCount(reply);
+
+  if (count >= 3 && before < rounds) {
+    const round = before + 1;
+    const genre = roundGenre(reply);
+    const e = genre ? enjoyment(p, genre, night) : 0.5;
+    const questions = roundQuestions(calls);
+    const written = questions.length
+      ? sheet(p, questions, states["trivia-bank"].seed)
+      : unmarkedSheet(p, night, round, count, genre);
+    return {
+      turn: `${remark(e, genre)} ${SHEET}${written}${round >= rounds ? LAST : ""}`,
+    };
+  }
+
+  const given = lastSheet(conversation);
+  if (given && count < 3 && asksForAnswers(reply))
+    return { turn: `Here are the teams' answers again:\n${given}` };
+
+  if (/countr|where are you|which city/i.test(reply))
+    return { turn: `We're in ${p.city}, ${COUNTRY[p.region]}.` };
+  if (/team/i.test(reply) && /\?/.test(reply))
+    return { turn: `Teams tonight: ${crowd(p).join(", ")}.` };
+
+  // After the last round, the host's next reply closes the night: it has had the last sheet.
+  if (before >= rounds && !paused)
+    return { end: true, reason: "the night is over" };
+  return { turn: "Sounds good, go ahead." };
+};

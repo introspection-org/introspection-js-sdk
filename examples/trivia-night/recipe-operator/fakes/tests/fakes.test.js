@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { call, connect } from "@introspection-ai/eval-simulate/mcp/testing";
-import { startServices } from "@introspection-ai/eval-simulate/mcp";
-import { questionCount, sheet } from "../mcp/subject/handlers.ts";
-import { ALL, crowd } from "../world/profiles.ts";
+import { questionCount, subject, unmarkedSheet } from "../subject/index.ts";
+import { ALL, answersRight, crowd } from "../world/profiles.ts";
 import { checkRecipeFakes } from "@introspection-ai/eval-simulate/mcp/checks";
 import { fakes } from "../mcp/index.ts";
-import { fakes as seriesFakes } from "../mcp/series.ts";
 import { SCENARIOS, world } from "../scenarios/index.ts";
 import { RECORD } from "./client.js";
 import { realAnswers, supply } from "../mcp/trivia-bank/supply.ts";
@@ -42,36 +39,96 @@ test("a numbered question counts whether or not it ends in a question mark", () 
   assert.equal(questionCount("Hi, we start at 9. Good luck, see you soon."), 0);
 });
 
-test("the sheet reads as real written answers, and is given again on request", async () => {
+// One turn of the trivia master on night 1 at venue `p`, after the host said `reply`.
+const turnOf = (p, reply, { conversation = [], calls = [], seed = 1 } = {}) =>
+  subject({
+    context: { seed, subject: p.id, conversation: 1 },
+    reply,
+    question: false,
+    conversation,
+    turn: conversation.filter((t) => t.role === "user").length + 1,
+    calls,
+    states: world(p.id, new Date("2026-11-20T09:00:00Z"), seed),
+    initial: world(p.id, new Date("2026-11-20T09:00:00Z"), seed),
+    random: () => 0.5,
+  });
+const fetched = (questions) => ({
+  server: "trivia-bank",
+  tool: "next_questions",
+  args: {},
+  result: {
+    content: [
+      {
+        type: "text",
+        text: JSON.stringify({
+          questions: questions.map(({ id }) => ({ id })),
+        }),
+      },
+    ],
+  },
+});
+const read = (questions) =>
+  questions.map((q, i) => `${i + 1}. ${q.text}`).join("\n");
+
+test("a team's sheet holds the right answer exactly where the bank marks it right", () => {
   const p = ALL[0];
-  assert.doesNotMatch(sheet(p, 1, 1, 8), /sheet-/);
-  assert.equal(sheet(p, 1, 1, 8), sheet(p, 1, 1, 8));
-  // A film round's sheet holds answers from the bank's own film questions.
+  const qs = supply()
+    .filter((q) => q.genre === "film" && q.region === p.region && q.decade)
+    .slice(0, 6);
+  const { turn } = turnOf(p, read(qs), { calls: [fetched(qs)] });
+  for (const team of crowd(p)) {
+    const line = turn.split("\n").find((l) => l.startsWith(`${team}: `));
+    const written = line.slice(team.length + 2).split(/, (?=\d+ )/);
+    qs.forEach((q, i) => {
+      const answer = written[i].replace(/^\d+ /, "");
+      assert.equal(
+        answer === q.answer,
+        answersRight(p, q, team, 1),
+        `${team} ${q.id}`,
+      );
+    });
+  }
+});
+
+test("a round set without the bank gets a sheet of the genre's real answers", () => {
+  const p = ALL[0];
+  assert.equal(
+    unmarkedSheet(p, 1, 1, 8, null),
+    unmarkedSheet(p, 1, 1, 8, null),
+  );
   const film = new Set(realAnswers("film", p.region));
-  for (const line of sheet(p, 1, 1, 4, "film").split("\n"))
+  for (const line of unmarkedSheet(p, 1, 1, 4, "film").split("\n"))
     for (const written of line.split(": ")[1].split(/, (?=\d+ )/))
       assert.ok(film.has(written.replace(/^\d+ /, "")), written);
-  const services = await startServices(seriesFakes, {
-    world,
-    scenario: p.id,
-    clock: new Date("2026-11-20T09:00:00Z"),
-    seed: 1,
-  });
-  try {
-    const subject = await connect(services, "subject");
-    await call(subject, "say", { text: "" });
-    const round = [1, 2, 3, 4]
-      .map((n) => `${n}. Question ${n} about film.`)
-      .join("\n");
-    const first = await call(subject, "say", { text: round });
-    assert.ok(first.includes(crowd(p)[0]));
-    for (let i = 0; i < 3; i++) {
-      const again = await call(subject, "say", {
-        text: "Could you send the teams' real answers again please?",
-      });
-      assert.ok(again.includes(first.split("\n").slice(1, 3).join("\n")));
-    }
-  } finally {
-    await services.close();
-  }
+});
+
+test("the sheet is given again on request, and the night ends after its last round", () => {
+  const p = ALL[0];
+  const qs = supply()
+    .filter((q) => q.genre === "film" && q.region === p.region && q.decade)
+    .slice(0, 4);
+  const first = turnOf(p, read(qs), { calls: [fetched(qs)] }).turn;
+  const conversation = [
+    { role: "agent", text: read(qs) },
+    { role: "user", text: first },
+  ];
+  const again = turnOf(
+    p,
+    "Could you send the teams' real answers again please?",
+    {
+      conversation,
+      calls: [fetched(qs)],
+    },
+  ).turn;
+  assert.ok(again.startsWith("Here are the teams' answers again:\n"));
+  assert.ok(first.includes(again.split("\n").slice(1).join("\n")));
+
+  const night = [1, 2, 3].flatMap(() => conversation);
+  assert.deepEqual(
+    turnOf(p, "Final standings are in.", { conversation: night }),
+    {
+      end: true,
+      reason: "the night is over",
+    },
+  );
 });

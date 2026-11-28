@@ -56,7 +56,7 @@ The trivia host runs a pub's weekly quiz night together with the venue's trivia 
 
 - **Questions:** synthetic placeholders, 200 per genre × region × level, built in code (`supply.ts`). That is sized so no series runs short; the real bank holds only 240 in total and never repeats a question at a venue.
 - **Relaxing:** the fake relaxes only difficulty when a filter runs dry.
-- **Simulated venues:** for the memory search and the cases, `fakes/world/` holds the simulated venues (`profiles.ts`: 3 training, 8 held-out, and the three case venues). `fakes/mcp/subject/` holds a scripted trivia master (`say`). In venue worlds the bank marks each answer from the venue's profile.
+- **Simulated venues:** for the memory search and the cases, `fakes/world/` holds the simulated venues (`profiles.ts`: 3 training, 8 held-out, and the three case venues). `fakes/subject/` is the trivia master, the subject of a memory series: `eval-simulate` serves it at `POST /_subject/next-turn`, and Harbor's native adapter asks it for each next turn. Its answer sheets hold the round's real answers, right exactly where the bank marks a team right. In venue worlds the bank marks each answer from the venue's profile.
 - **Scenarios:** base (a new venue), `returning`, `second-week`, one per venue, and `case-c1`/`case-c2`/`case-c3`.
 - **Checks:** the world's own checks (replay, supply, can-tell, other-country, guards) are in `fakes/tests/world.test.js`.
 
@@ -71,13 +71,13 @@ The trivia host runs a pub's weekly quiz night together with the venue's trivia 
 - **Re-measure:** beliefs-rev with C3's fix (one difficulty line per genre, short profile) was measured on its exact wording, on new held-out runs at seeds 101 and 202: G = +0.011, SE 0.014 per venue (0.79 SE) and ±0.011 per run (1.0 SE). The high venue was worse by 0.062 against S = 0.057, and there was 1 variety break. It was not adopted.
 - **Outcome:** no candidate passed the owner's adoption rule on fresh held-out runs, so the original memory block is kept. Any change to the memory section needs held-out confirmation under that rule again.
 
-**How each case is checked.**
+**How each case is checked.** Each case's series is built by the Operator's eval author from these worlds; its verifier scores with `fakes/world/check-cases.ts`.
 
-| ID  | Method        | Where                                                                                                                                                                           |
-| --- | ------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| C1  | code + person | memory-series runner, world `case-c1`, notes from `evals/cases/inputs/C1-notes-current`; checks `fakes/world/check-cases.ts C1`; plan and answer-holding read in the transcript |
-| C2  | code          | memory-series runner, world `case-c2`, notes from `evals/cases/inputs/C2-notes-current`, two nights; checks `fakes/world/check-cases.ts C2`                                     |
-| C3  | person + code | memory-series runner, world `case-c3`, three nights from no notes; checks `fakes/world/check-cases.ts C3`; plans and notes read by a person                                     |
+| ID  | Method        | Where                                                                                                                                                                                                    |
+| --- | ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1  | code + person | a memory series (Harbor tasks, one per night), world `case-c1`, notes from `evals/cases/inputs/C1-notes-current`; checks `fakes/world/check-cases.ts C1`; plan and answer-holding read in the transcript |
+| C2  | code          | a memory series (Harbor tasks, one per night), world `case-c2`, notes from `evals/cases/inputs/C2-notes-current`, two nights; checks `fakes/world/check-cases.ts C2`                                     |
+| C3  | person + code | a memory series (Harbor tasks, one per night), world `case-c3`, three nights from no notes; checks `fakes/world/check-cases.ts C3`; plans and notes read by a person                                     |
 
 **Results.**
 

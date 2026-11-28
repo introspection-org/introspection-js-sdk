@@ -9,7 +9,7 @@ import {
   connect,
 } from "@introspection-ai/eval-simulate/mcp/testing";
 import { randomOf, startServices } from "@introspection-ai/eval-simulate/mcp";
-import { fakes } from "../mcp/series.ts";
+import { fakes } from "../mcp/index.ts";
 import { world } from "../scenarios/index.ts";
 import {
   ALL,
@@ -57,11 +57,9 @@ async function play(
   });
   try {
     const bank = await connect(services, "trivia-bank");
-    const subject = await connect(services, "subject");
     const p = ALL.find((x) => x.id === venueId);
     const relaxed = [];
     for (let night = 1; night <= nights; night++) {
-      await call(subject, "say", { text: "" });
       await call(bank, "start_night", {});
       await call(bank, "register_teams", { names: crowd(p) });
       for (let r = 0; r < rounds; r++) {
@@ -75,16 +73,12 @@ async function play(
           }),
         );
         if (got.relaxed) relaxed.push(got.relaxed);
-        await call(subject, "say", {
-          text: got.questions.map((q, i) => `${i + 1}. ${q.text}`).join("\n"),
-        });
         await call(bank, "submit_round", {
           answers: got.questions.flatMap((q) =>
             crowd(p).map((team) => ({ question_id: q.id, team, answer: "x" })),
           ),
         });
       }
-      await call(subject, "say", { text: "Final standings are in." });
     }
     return { state: structuredClone(services.states["trivia-bank"]), relaxed };
   } finally {
