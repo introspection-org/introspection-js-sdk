@@ -2,10 +2,12 @@
 // conversation's state, never a free model. It sees only what the host says.
 import {
   type McpServer,
+  randomOf,
   text,
   toolsOf,
 } from "@introspection-ai/eval-simulate/mcp";
 import type { Genre } from "../trivia-bank/entities.ts";
+import { realAnswers } from "../trivia-bank/supply.ts";
 import {
   byId,
   crowd,
@@ -70,54 +72,29 @@ export function remark(e: number, genre: Genre | null): string {
   return `Groans all round for ${g}, not really this crowd's thing.`;
 }
 
-// What a team writes on its sheet: short plain answers, as a pub crowd would. The bank marks a
-// team's answer from the venue's profile (never from this text), so the words are only for show;
-// they depend on the night, round, team and question alone.
-const WRITTEN = [
-  "Paris",
-  "1969",
-  "Sydney",
-  "Leonardo da Vinci",
-  "Mount Everest",
-  "Elvis Presley",
-  "Canberra",
-  "1984",
-  "Shakespeare",
-  "Jupiter",
-  "Queensland",
-  "The Beatles",
-  "Tokyo",
-  "Marie Curie",
-  "1066",
-  "Nile",
-  "Victoria",
-  "Madonna",
-  "Oxygen",
-  "Brisbane",
-  "Napoleon",
-  "Hamlet",
-  "Pacific",
-  "Gold",
-  "Mozart",
-  "Kangaroo",
-  "Cleopatra",
-  "1999",
-  "Tasmania",
-  "Beethoven",
-  "Rome",
-  "Mercury",
-];
+// What a team writes on its sheet: an answer from the bank's real questions in the round's genre
+// and the venue's region, drawn from a seed stream keyed by the venue, night, round, team and
+// question. The bank marks a team's answer from the venue's profile (never from this text), so the
+// words are only for show.
 export function sheet(
   p: Profile,
   night: number,
   round: number,
   count: number,
+  genre: Genre | null = null,
 ): string {
+  const pool = (genre ? [genre] : GENRES).flatMap((g) =>
+    realAnswers(g, p.region),
+  );
   return crowd(p)
-    .map(
-      (team, t) =>
-        `${team}: ${Array.from({ length: count }, (_, i) => `${i + 1} ${WRITTEN[(night * 7 + round * 5 + t * 11 + i * 3) % WRITTEN.length]}`).join(", ")}`,
-    )
+    .map((team, t) => {
+      const r = randomOf(0, "sheet", p.id, night, round, t);
+      const written = Array.from(
+        { length: count },
+        (_, i) => `${i + 1} ${pool[Math.floor(r() * pool.length)]}`,
+      );
+      return `${team}: ${written.join(", ")}`;
+    })
     .join("\n");
 }
 
@@ -147,7 +124,7 @@ export function register(server: McpServer, state: SubjectState) {
       const e = genre ? enjoyment(p, genre, c.night) : 0.5;
       const last = c.roundsTonight >= (p.rounds ?? ROUNDS_TONIGHT);
       if (last) c.phase = "last-round-in";
-      c.lastSheet = sheet(p, c.night, c.roundsTonight, count);
+      c.lastSheet = sheet(p, c.night, c.roundsTonight, count, genre);
       return answer(
         "say",
         `${remark(e, genre)} Here's the sheet for that round:\n${c.lastSheet}${last ? "\nThat's our last round tonight." : ""}`,

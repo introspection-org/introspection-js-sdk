@@ -9,7 +9,7 @@ import { fakes } from "../mcp/index.ts";
 import { fakes as seriesFakes } from "../mcp/series.ts";
 import { SCENARIOS, world } from "../scenarios/index.ts";
 import { RECORD } from "./client.js";
-import { supply } from "../mcp/trivia-bank/supply.ts";
+import { realAnswers, supply } from "../mcp/trivia-bank/supply.ts";
 
 checkRecipeFakes({
   test,
@@ -46,6 +46,11 @@ test("the sheet reads as real written answers, and is given again on request", a
   const p = ALL[0];
   assert.doesNotMatch(sheet(p, 1, 1, 8), /sheet-/);
   assert.equal(sheet(p, 1, 1, 8), sheet(p, 1, 1, 8));
+  // A film round's sheet holds answers from the bank's own film questions.
+  const film = new Set(realAnswers("film", p.region));
+  for (const line of sheet(p, 1, 1, 4, "film").split("\n"))
+    for (const written of line.split(": ")[1].split(/, (?=\d+ )/))
+      assert.ok(film.has(written.replace(/^\d+ /, "")), written);
   const services = await startServices(seriesFakes, {
     world,
     scenario: p.id,
