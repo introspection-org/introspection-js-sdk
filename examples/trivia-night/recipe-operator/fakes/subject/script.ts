@@ -37,7 +37,7 @@ export function opening(p: Profile, night: number): string {
  */
 export function questionCount(message: string): number {
   const marker =
-    /(?:^|\s)(?:\*\*)?(?:Q(?:uestion)?\s*)?(\d{1,2})(?:\*\*)?[.):]\s+(?=\S[^\n]{2})/gi;
+    /(?<=^|\s)(?:\*\*)?(?:Q(?:uestion)?\s*)?(\d{1,2})(?:\*\*)?[.):](?=\s+\S[^\n]{2})/gim;
   let next = 1;
   for (const m of message.matchAll(marker))
     if (Number(m[1]) === next) next += 1;
