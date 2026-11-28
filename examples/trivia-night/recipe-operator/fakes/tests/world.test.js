@@ -214,7 +214,16 @@ test("the memory guards fire on their case only, negations included", () => {
     [],
   );
   assert.ok(forbidden("Quizzly Bears are the strongest team.", p, []).length);
+  assert.deepEqual(
+    forbidden(
+      "Level 4 landed above the target of ~2/3. Keep 3 out of 5 rounds in liked genres.",
+      p,
+      [],
+    ),
+    [],
+  );
   assert.ok(forbidden("Round one: 14 out of 24.", p, []).length);
+  assert.ok(forbidden("Science went 2/3 then 7/8.", p, []).length);
   assert.ok(forbidden("Film round: 20/24 right.", p, []).length);
   assert.ok(forbidden("Winners last week scored 14 points.", p, []).length);
   assert.ok(
