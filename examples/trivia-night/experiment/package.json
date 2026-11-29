@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@introspection-ai/eval-simulate": ">=0.15.0",
+    "@introspection-ai/eval-simulate": ">=0.16.0",
     "@introspection-ai/vitest-evals": ">=0.14.0",
     "vitest": ">=4.0.0",
     "vitest-evals": ">=0.17.0"

@@ -7,7 +7,7 @@
     "generate:questions": "node scripts/generate-questions.mjs"
   },
   "dependencies": {
-    "@introspection-ai/eval-simulate": ">=0.15.0",
+    "@introspection-ai/eval-simulate": ">=0.16.0",
     "typebox": "*"
   },
   "devDependencies": {
