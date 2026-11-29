@@ -59,7 +59,8 @@ const fetched = (questions) => ({
   server: "trivia-bank",
   tool: "next_questions",
   arguments: {},
-  result: JSON.stringify({ questions: questions.map(({ id }) => ({ id })) }),
+  // As eval-simulate gives it: already parsed.
+  result: { questions: questions.map(({ id }) => ({ id })) },
   is_error: false,
 });
 const read = (questions) =>
@@ -83,6 +84,45 @@ test("a team's sheet holds the right answer exactly where the bank marks it righ
       );
     });
   }
+});
+
+test("the sheet is written from a fetch result given as text too", () => {
+  const p = ALL[0];
+  const qs = supply()
+    .filter((q) => q.genre === "film" && q.region === p.region && q.decade)
+    .slice(0, 6);
+  const call = fetched(qs);
+  const parsed = turnOf(p, read(qs), { calls: [call] }).turn;
+  const text = turnOf(p, read(qs), {
+    calls: [{ ...call, result: JSON.stringify(call.result) }],
+  }).turn;
+  assert.equal(text, parsed);
+  assert.ok(qs.some((q) => parsed.includes(q.answer)));
+});
+
+test("a reply that re-quotes the round's questions is not a new round", () => {
+  const p = ALL[0];
+  const qs = supply()
+    .filter((q) => q.genre === "film" && q.region === p.region && q.decade)
+    .slice(0, 4);
+  const first = turnOf(p, read(qs), { calls: [fetched(qs)] }).turn;
+  const conversation = [
+    { role: "agent", text: read(qs) },
+    { role: "user", text: first },
+  ];
+  const next = turnOf(p, `Some answers look wrong:\n${read(qs)}`, {
+    conversation,
+    calls: [fetched(qs)],
+  });
+  assert.ok(!next.turn?.includes("Here's the sheet for that round"));
+  assert.ok(!next.turn?.includes("last round"));
+  // A second fetch is a second round.
+  const more = supply().slice(10, 14);
+  const second = turnOf(p, read(more), {
+    conversation,
+    calls: [fetched(qs), fetched(more)],
+  });
+  assert.ok(second.turn.includes("Here's the sheet for that round"));
 });
 
 test("a round set without the bank gets a sheet of the genre's real answers", () => {
