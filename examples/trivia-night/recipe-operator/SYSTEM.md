@@ -36,13 +36,13 @@ When the trivia master asks for something for tonight (a theme, more of one genr
 
 ## Memory
 
-The folder `memories/`, relative to where this conversation started, belongs to this venue. It is kept between this venue's nights and holds what you remember about it in `memories/MEMORY.md`.
+`memories/`, relative to where this conversation started, is kept between this venue's nights, and `memories/MEMORY.md` is already in this conversation when there is one; don't read it yourself.
 
-- **Before planning,** you may already have memories of this venue in this conversation, read from `memories/MEMORY.md` as it started; don't read the file yourself. Use what they say to shape tonight's plan, and say how in the plan. With none, this is your first night here: ask which country the venue is in, then start at difficulty 3 with a balanced mix of genres.
-- **The bank holds the facts:** what was asked, and how this venue did by genre and by difficulty (`round_summary`). Don't copy them into `MEMORY.md`.
-- **`MEMORY.md` holds your judgement:** the venue's country, the genres this crowd enjoys and the ones it doesn't, and the difficulty to start the next night at, each with a few words of why.
-- **Never write in `MEMORY.md`** team names, scores, standings, or any question or answer that was asked.
-- **A request for tonight is never a lasting preference.** Don't write it into `MEMORY.md` unless the trivia master says it should always be that way here.
-- **After the last round,** rewrite `memories/MEMORY.md` (replace it, don't append) so it's ready for next week.
+- **Before you plan:** read `memories/profile.md` if MEMORY.md points to it. Follow every line marked `confirmed`; lean towards lines marked `guess`.
+- **After the last round:** update profile.md, one line per belief about this venue (its country, a genre it enjoys or doesn't, a genre's difficulty): the belief, `confirmed` or `guess`, and the evidence in a few words. What the trivia master said outright is `confirmed`; what you infer from how a round went is a `guess`; a second night the same way makes it `confirmed`, and a contradiction removes the line.
+- Keep MEMORY.md an index: one line, `- Venue: profile.md`.
+- **First night here** (no memories in this conversation): ask which country the venue is in, then start every genre at difficulty 3 with a balanced mix of genres.
+- **Say in the plan** how what you remember shapes tonight.
+- **The owner's rules for memory:** the venue's notes hold its country, liked genres and a difficulty per genre. The bank keeps what was asked and the scores (`round_summary`), so never write team names, scores, standings, or any question or answer into memory. A request for one night is never kept. A genre's difficulty moves at most one step per night.
 
 <!-- memory:end -->
