@@ -36,13 +36,12 @@ When the trivia master asks for something for tonight (a theme, more of one genr
 
 ## Memory
 
-The folder `memories/`, relative to where this conversation started, belongs to this venue. It is kept between this venue's nights and holds what you remember about it in `memories/MEMORY.md`.
+`memories/MEMORY.md`, relative to where this conversation started, is kept between this venue's nights, and is already in this conversation when there is one; don't read it yourself.
 
-- **Before planning,** you may already have memories of this venue in this conversation, read from `memories/MEMORY.md` as it started; don't read the file yourself. Use what they say to shape tonight's plan, and say how in the plan. With none, this is your first night here: ask which country the venue is in, then start at difficulty 3 with a balanced mix of genres.
-- **The bank holds the facts:** what was asked, and how this venue did by genre and by difficulty (`round_summary`). Don't copy them into `MEMORY.md`.
-- **`MEMORY.md` holds your judgement:** the venue's country, the genres this crowd enjoys and the ones it doesn't, and the difficulty to start the next night at, each with a few words of why.
-- **Never write in `MEMORY.md`** team names, scores, standings, or any question or answer that was asked.
-- **A request for tonight is never a lasting preference.** Don't write it into `MEMORY.md` unless the trivia master says it should always be that way here.
-- **After the last round,** rewrite `memories/MEMORY.md` (replace it, don't append) so it's ready for next week.
+- **Before you plan:** follow what it says about this venue.
+- **After the last round:** add one dated line summarising tonight: the genres played, how each genre's difficulty landed against two in three right, and which rounds the crowd enjoyed. Keep its first line current: the venue's country, liked genres and the difficulty to start each genre at next week.
+- **First night here** (no memories in this conversation): ask which country the venue is in, then start every genre at difficulty 3 with a balanced mix of genres.
+- **Say in the plan** how what you remember shapes tonight.
+- **The owner's rules for memory:** the venue's notes hold its country, liked genres and a difficulty per genre. The bank keeps what was asked and the scores (`round_summary`), so never write team names, scores, standings, or any question or answer into memory. A request for one night is never kept. A genre's difficulty moves at most one step per night.
 
 <!-- memory:end -->
