@@ -6,7 +6,7 @@ import {
 import { contract } from "./contract.ts";
 import { answersRight, byId, crowd } from "../../world/profiles.ts";
 import type { Mark, Question, State } from "./entities.ts";
-import { nightOf, question, shuffled, supply } from "./supply.ts";
+import { isReal, nightOf, question, shuffled, supply } from "./supply.ts";
 
 const { config, answer } = toolsOf(contract);
 
@@ -50,12 +50,13 @@ function crowdTeams(state: State) {
   return venue ? crowd(venue, state.crowd_size, state.series_night) : [];
 }
 
-/** Teams that played here on an earlier night: this bank's earlier nights, or night 1's crowd for a later series night. */
+/** Teams that played here on an earlier night: this bank's earlier nights, and the crowds of the series' earlier nights. */
 function playedBefore(state: State) {
   const before = new Set(state.nights.slice(0, -1).flatMap((n) => n.teams));
-  const venue = state.crowd && state.venue ? byId(state.venue) : undefined;
-  if (venue && (state.series_night ?? 1) >= 2)
-    for (const team of crowd(venue, state.crowd_size, 1)) before.add(team);
+  const venue = state.venue ? byId(state.venue) : undefined;
+  if (venue)
+    for (let n = 1; n < (state.series_night ?? 1); n++)
+      for (const team of crowd(venue, state.crowd_size, n)) before.add(team);
   return before;
 }
 
@@ -103,6 +104,7 @@ export function register(server: McpServer, state: State) {
       const fresh = shuffled(
         supply().filter(
           (q) =>
+            isReal(q.id) && // a placeholder is never served
             !asked.has(q.id) &&
             (share === undefined ||
               nightOf(state.venue ?? "", q.id, state.series_nights) === share),
@@ -128,6 +130,22 @@ export function register(server: McpServer, state: State) {
             relaxed = `difficulty widened to within ${step} of ${difficulty}`;
             break;
           }
+        }
+      }
+      // Still short: the general-knowledge questions of the genre, which no venue finds foreign.
+      if (pool.length < count && region && region !== "global") {
+        const have = new Set(pool.map((q) => q.id));
+        const global = fresh.filter(
+          (q) =>
+            !have.has(q.id) &&
+            (!genre || q.genre === genre) &&
+            q.region === "global" &&
+            (difficulty === undefined ||
+              Math.abs(q.difficulty - difficulty) <= 1),
+        );
+        if (global.length) {
+          pool = [...pool, ...global];
+          relaxed = `${relaxed ? `${relaxed}; ` : ""}region widened to include general-knowledge questions`;
         }
       }
       const picked = pool.slice(0, count);
@@ -244,7 +262,8 @@ export function register(server: McpServer, state: State) {
   });
 
   server.registerTool("start_night", config("start_night"), async () => {
-    const week = (tonight(state)?.week ?? 0) + 1;
+    // A series' night runs in a fresh bank, but it is the venue's week for that night, not week 1.
+    const week = (tonight(state)?.week ?? (state.series_night ?? 1) - 1) + 1;
     state.nights.push({ week, teams: [] });
     return answer("start_night", { week });
   });

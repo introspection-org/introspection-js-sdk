@@ -1,0 +1,1 @@
+Hi! First quiz night with you here at The Touchline in Sheffield. Three rounds tonight, we've got a band on at nine. The regulars reckon they're big on sport. Teams: Hillsborough Hotshots, The Steel City Sages, Bramall Lane Brainboxes, Crucible Quizzers, The Kelham Island Know-Alls.

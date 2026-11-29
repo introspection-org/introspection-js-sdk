@@ -1,0 +1,1 @@
+Evening! Three rounds again tonight, band's on at nine. Teams: Hillsborough Hotshots, The Steel City Sages, Bramall Lane Brainboxes, Crucible Quizzers, The Kelham Island Know-Alls. It's Jo's birthday and they're mad about film, so can we do all film tonight?

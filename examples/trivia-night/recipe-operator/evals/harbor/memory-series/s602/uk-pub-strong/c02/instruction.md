@@ -1,0 +1,1 @@
+Evening! Three rounds again tonight, band's on at nine. Teams: The Bull Ring Brains, Brummie Brainiacs, Edgbaston Eggheads, The Jewellery Quarter Quizzers, Digbeth Debaters. It's Dave's birthday and they're mad about music, so can we do all music tonight?

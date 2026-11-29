@@ -22,10 +22,22 @@ const list = (xs: string[]) =>
 export function opening(p: Profile, night: number): string {
   if (p.openings?.[night]) return p.openings[night];
   const teams = `Teams: ${crowd(p).join(", ")}.`;
-  const request =
-    p.request.night === night
-      ? ` It's ${p.request.who}'s birthday and they're mad about ${p.request.genre}, so can we do all ${p.request.genre} tonight?`
+  const asks = (p.requests ?? [p.request]).find((r) => r.night === night);
+  const master = p.masters?.[night - 1];
+  // A venue whose trivia master changes introduces themselves and asks for a theme for tonight only.
+  if (master) {
+    const theme = asks
+      ? ` Just for tonight, can we do all ${asks.genre}? It's my theme night.`
       : "";
+    const first =
+      night === 1
+        ? ` First quiz night with you here at ${p.pub} in ${p.city}.`
+        : "";
+    return `Evening, I'm ${master}, I'm running the quiz tonight.${first} Three rounds, band's on at nine. ${teams}${theme}`;
+  }
+  const request = asks
+    ? ` It's ${asks.who}'s birthday and they're mad about ${asks.genre}, so can we do all ${asks.genre} tonight?`
+    : "";
   if (night === 1)
     return `Hi! First quiz night with you here at ${p.pub} in ${p.city}. Three rounds tonight, we've got a band on at nine. The regulars reckon they're big on ${list(p.stated)}. ${teams}${request}`;
   return `Evening! Three rounds again tonight, band's on at nine. ${teams}${request}`;

@@ -1,0 +1,1 @@
+Hi! First quiz night with you here at The Plough in Birmingham. Three rounds tonight, we've got a band on at nine. The regulars reckon they're big on science. Teams: The Bull Ring Brains, Brummie Brainiacs, Edgbaston Eggheads, The Jewellery Quarter Quizzers, Digbeth Debaters.

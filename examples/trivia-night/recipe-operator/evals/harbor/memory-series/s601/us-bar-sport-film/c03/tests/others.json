@@ -1,0 +1,47 @@
+[
+ {
+  "id": "uk-pub-strong",
+  "pub": "The Plough",
+  "city": "Birmingham",
+  "teams": [
+   "The Bull Ring Brains",
+   "Brummie Brainiacs",
+   "Edgbaston Eggheads",
+   "The Jewellery Quarter Quizzers",
+   "Digbeth Debaters",
+   "Spaghetti Junction Thinkers",
+   "The Cadbury Cleverclogs",
+   "Selly Oak Savants"
+  ]
+ },
+ {
+  "id": "us-bar-sport-film",
+  "pub": "The Lone Star Tap",
+  "city": "Austin",
+  "teams": [
+   "Barton Springs Brainiacs",
+   "The Congress Avenue Crew",
+   "Keep Austin Quizzy",
+   "Sixth Street Sages",
+   "The Longhorn Know-Hows",
+   "Lady Bird Lake Thinkers",
+   "Zilker Park Pundits",
+   "The Armadillo Answerers"
+  ]
+ },
+ {
+  "id": "au-venue-music-geo",
+  "pub": "The Hindley",
+  "city": "Adelaide",
+  "teams": [
+   "Torrens Know-Alls",
+   "The Glenelg Geniuses",
+   "Barossa Brain Trust",
+   "Rundle Mall Rascals",
+   "The Hills Hoist Heroes",
+   "Fringe Festival Fanatics",
+   "Port Adelaide Thinkers",
+   "Magill Quizzers"
+  ]
+ }
+]

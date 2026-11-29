@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test --test-global-setup=tests/setup.js tests/trivia-bank.test.js && node --test tests/fakes.test.js && node --test --test-timeout=300000 tests/world.test.js",
+    "test": "node --test --test-global-setup=tests/setup.js tests/trivia-bank.test.js && node --test tests/fakes.test.js && node --test --test-timeout=300000 tests/world.test.js && node --test tests/memory-series.test.js",
     "generate:questions": "node scripts/generate-questions.mjs"
   },
   "dependencies": {

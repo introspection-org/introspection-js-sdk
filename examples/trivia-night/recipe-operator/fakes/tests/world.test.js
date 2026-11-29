@@ -133,15 +133,17 @@ test("it replays: the same seed and calls give the same marks; a new seed change
   );
 });
 
-test("nothing runs short: the greediest series (4 nights of 5 rounds of 8, one cell) is never relaxed", async () => {
+test("nothing runs short: the greediest series (4 nights of 5 rounds of 8, one cell) is served real questions only, every round full, a widened filter said so", async () => {
   for (const p of [TRAINING[0], heldOut()[0]]) {
-    const { relaxed } = await play(
+    const { state, relaxed } = await play(
       p.id,
       0,
       () => ({ genre: "film", region: p.region, difficulty: 3 }),
       { nights: 4, rounds: 5 },
     );
-    assert.deepEqual(relaxed, []);
+    assert.equal(state.asked.length, 4 * 5 * 8);
+    assert.ok(state.asked.every((a) => !/^Practice /.test(a.text)));
+    assert.ok(relaxed.length > 0, "a cell of 60 real questions runs dry");
   }
 });
 

@@ -67,7 +67,7 @@ test("a question is never given to the same venue twice, and a dry filter is rel
     async ({ "trivia-bank": bank }) => {
       await call(bank, "start_night", {});
       const seen = new Set();
-      for (let i = 0; i < 21; i++) {
+      for (let i = 0; i < 7; i++) {
         const r = json(
           await call(bank, "next_questions", {
             count: 10,
@@ -78,9 +78,14 @@ test("a question is never given to the same venue twice, and a dry filter is rel
         );
         for (const q of r.questions) {
           assert.ok(!seen.has(q.id));
+          assert.ok(
+            !/^Practice /.test(q.text),
+            "a placeholder is never served",
+          );
           seen.add(q.id);
         }
-        if (i < 20) assert.equal(r.relaxed, null);
+        if (i < 6)
+          assert.equal(r.relaxed, null); // the cell's 60 real questions, ten a round
         else assert.match(r.relaxed, /difficulty/);
       }
     },

@@ -1,5 +1,12 @@
 import type { State } from "../mcp/trivia-bank/entities.ts";
-import { ALL, CASES, CROWD_SIZES, HELDOUT, PAGE } from "../world/profiles.ts";
+import {
+  ALL,
+  CASES,
+  SERIES,
+  CROWD_SIZES,
+  HELDOUT,
+  PAGE,
+} from "../world/profiles.ts";
 import { SERIES_NIGHTS } from "../mcp/trivia-bank/supply.ts";
 import { base } from "./base.ts";
 import returning from "./returning.ts";
@@ -9,7 +16,7 @@ export type World = { "trivia-bank": State };
 
 // One scenario per venue a memory search plays: it sets the venue's profile, nothing else.
 const venues = Object.fromEntries(
-  ALL.map((p) => [
+  [...ALL, ...SERIES].map((p) => [
     p.id,
     (w: World) => {
       w["trivia-bank"].venue = p.id;
@@ -49,12 +56,23 @@ export const SCENARIOS: Record<string, (world: World) => void> = {
   ...cases,
 };
 
+/** The nights a memory series plays at a venue, each its own conversation (the owner's three). */
+export const SERIES_CONVERSATIONS = 3;
+
+/**
+ * A memory series' conversation builds its world from its context alone: the subject is the venue, and the
+ * conversation is the night, which gets its own share of the venue's questions, so two nights never share one
+ * (each conversation starts from fresh fakes). An explicit scenario still wins, as it does for the other runners.
+ */
 export function world(
   scenario: string | undefined,
   _clock: Date,
   seed = 0,
+  context?: { subject?: string; conversation?: number },
 ): World {
   const w = base(seed);
+  const series = scenario === undefined && context?.subject !== undefined;
+  if (series) scenario = context?.subject;
   if (scenario === undefined) return w;
   const change = SCENARIOS[scenario];
   if (!change) throw new Error(`Unknown scenario: ${scenario}`);
@@ -63,6 +81,15 @@ export function world(
   if (nights !== undefined) w["trivia-bank"].series_nights = nights;
   const night = seriesNight(process.env.EVAL_SIMULATE_NIGHT, nights);
   if (night !== undefined) w["trivia-bank"].series_night = night;
+  if (series && context?.conversation !== undefined) {
+    const n = context.conversation;
+    if (!Number.isInteger(n) || n < 1 || n > SERIES_CONVERSATIONS)
+      throw new Error(
+        `A series' conversation is a night from 1 to ${SERIES_CONVERSATIONS}: ${n}`,
+      );
+    w["trivia-bank"].series_nights = SERIES_CONVERSATIONS;
+    w["trivia-bank"].series_night = n;
+  }
   const teams = crowdSize(process.env.EVAL_SIMULATE_TEAMS);
   if (teams !== undefined) w["trivia-bank"].crowd_size = teams;
   return w;

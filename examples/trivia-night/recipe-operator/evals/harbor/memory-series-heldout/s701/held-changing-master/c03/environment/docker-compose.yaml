@@ -1,0 +1,27 @@
+services:
+  main:
+    depends_on: [fakes]
+    volumes:
+      - fakes-verifier:/opt/fakes-verifier:ro
+  fakes:
+    build:
+      context: ../../../../../../../fakes
+    environment:
+      EVAL_SIMULATE_MANIFEST_DIR: /verifier
+      EVAL_SIMULATE_SEED: "701"
+      EVAL_SIMULATE_SUBJECT: "held-changing-master"
+      EVAL_SIMULATE_CONVERSATION: "3"
+    volumes:
+      - fakes-verifier:/verifier
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:7353/health').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))",
+        ]
+      interval: 1s
+      retries: 20
+volumes:
+  fakes-verifier: {}

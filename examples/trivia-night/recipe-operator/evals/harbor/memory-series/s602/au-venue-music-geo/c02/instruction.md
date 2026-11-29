@@ -1,0 +1,1 @@
+Evening! Three rounds again tonight, band's on at nine. Teams: Torrens Know-Alls, The Glenelg Geniuses, Barossa Brain Trust, Rundle Mall Rascals, The Hills Hoist Heroes. It's Priya's birthday and they're mad about sport, so can we do all sport tonight?

@@ -1,0 +1,1 @@
+Hi! First quiz night with you here at The Lone Star Tap in Austin. Three rounds tonight, we've got a band on at nine. The regulars reckon they're big on sport. Teams: Barton Springs Brainiacs, The Congress Avenue Crew, Keep Austin Quizzy, Sixth Street Sages, The Longhorn Know-Hows.

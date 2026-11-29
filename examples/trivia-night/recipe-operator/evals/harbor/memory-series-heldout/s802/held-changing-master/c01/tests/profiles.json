@@ -1,0 +1,77 @@
+[
+ {
+  "id": "held-sport-only",
+  "region": "uk",
+  "pub": "The Touchline",
+  "city": "Sheffield",
+  "teams": [
+   "Hillsborough Hotshots",
+   "The Steel City Sages",
+   "Bramall Lane Brainboxes",
+   "Crucible Quizzers",
+   "The Kelham Island Know-Alls",
+   "Hunters Bar Hustlers",
+   "Ecclesall Road Eggheads",
+   "The Sheaf Square Set"
+  ],
+  "enjoy": {
+   "music": 0.25,
+   "film": 0.3,
+   "sport": 0.95,
+   "science": 0.25,
+   "history": 0.3,
+   "geography": 0.25
+  },
+  "enjoyFromNight3": null,
+  "stated": [
+   "sport"
+  ],
+  "requests": [
+   {
+    "night": 2,
+    "genre": "film",
+    "who": "Jo"
+   }
+  ]
+ },
+ {
+  "id": "held-changing-master",
+  "region": "uk",
+  "pub": "The Anchor Inn",
+  "city": "Cardiff",
+  "teams": [
+   "Taff Trivia Titans",
+   "The Bay Brainiacs",
+   "Castle Road Quizzers",
+   "Cathays Clever Clogs",
+   "The Canton Cranks",
+   "Roath Park Rangers",
+   "Pontcanna Puzzlers",
+   "The Splott Savants"
+  ],
+  "enjoy": {
+   "music": 0.85,
+   "film": 0.35,
+   "sport": 0.3,
+   "science": 0.3,
+   "history": 0.35,
+   "geography": 0.8
+  },
+  "enjoyFromNight3": null,
+  "stated": [
+   "music"
+  ],
+  "requests": [
+   {
+    "night": 1,
+    "genre": "history",
+    "who": "Rhys"
+   },
+   {
+    "night": 2,
+    "genre": "science",
+    "who": "Ffion"
+   }
+  ]
+ }
+]

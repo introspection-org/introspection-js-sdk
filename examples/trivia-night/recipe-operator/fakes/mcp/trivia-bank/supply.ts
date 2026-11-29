@@ -139,6 +139,12 @@ export function shuffled(
   );
 }
 
+/** Whether a question is a real one (from questions.jsonl) rather than a placeholder. */
+export function isReal(id: string): boolean {
+  supply();
+  return real.has(id);
+}
+
 export function question(id: string): Question | undefined {
   index ??= new Map(supply().map((q) => [q.id, q]));
   return index.get(id);

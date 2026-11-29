@@ -1,0 +1,1 @@
+Hi! First quiz night with you here at The Hindley in Adelaide. Three rounds tonight, we've got a band on at nine. The regulars reckon they're big on music. Teams: Torrens Know-Alls, The Glenelg Geniuses, Barossa Brain Trust, Rundle Mall Rascals, The Hills Hoist Heroes.

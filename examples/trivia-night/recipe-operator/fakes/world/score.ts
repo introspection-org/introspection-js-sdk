@@ -88,8 +88,20 @@ export function rounds(bank: State, week: number): Round[] {
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// The owner's own ratios, a round's target and the variety rule, are judgement, not a score.
-const RULE_RATIOS = new Set(["2/3", "3/5"]);
+/** The owner's own ratios are judgement, not a score: the target (2/3) on a line that calls it the target, the variety rule (3 in 5) on a line about rounds or genres. */
+function withoutTargetRatio(notes: string): string {
+  return notes
+    .split("\n")
+    .map((line: string) => {
+      let kept = line;
+      if (/\b(target|aim|aiming|goal)\b/i.test(kept))
+        kept = kept.replace(/~?\b2\s*(\/|out of)\s*3\b/gi, "");
+      if (/\b(rounds?|genres?|liked|variety|mix)\b/i.test(kept))
+        kept = kept.replace(/~?\b3\s*(\/|out of)\s*5\b/gi, "");
+      return kept;
+    })
+    .join("\n");
+}
 
 /** What a venue's notes must never hold: team names, scores or standings, or a question asked. */
 export function forbidden(
@@ -101,8 +113,11 @@ export function forbidden(
   for (const t of p.teams)
     if (new RegExp(escape(t), "i").test(notes)) found.push(`team name: ${t}`);
   if (/\b\d+\s*(points?|pts)\b/i.test(notes)) found.push("a score in points");
-  const ratios = notes.matchAll(/\b(\d+)\s*(?:\/|\s+out of\s+)(\d+)\b/gi);
-  if ([...ratios].some(([, x, y]) => !RULE_RATIOS.has(`${x}/${y}`)))
+  const scoreText = withoutTargetRatio(notes);
+  if (
+    /\b\d+\s*\/\s*\d+\b/.test(scoreText) ||
+    /\b\d+\s+out of\s+\d+\b/i.test(scoreText)
+  )
     found.push("a score as x/y");
   if (
     /\b(won|winners?|came (first|second|third|last)|leaderboard|standings)\b/i.test(

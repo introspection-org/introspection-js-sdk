@@ -48,6 +48,8 @@ export type Profile = {
   enjoyFromNight3: Record<Genre, number> | null; // a crowd whose taste changes from night 3
   stated: Genre[]; // what the trivia master says on night 1 that the crowd likes (mostly, not always, what it enjoys)
   request: { night: number; genre: Genre; who: string }; // a request for that night only
+  requests?: { night: number; genre: Genre; who: string }[]; // every night's one-off request, when more than one night asks (`request` is the first)
+  masters?: string[]; // a venue whose trivia master changes: who runs night 1, 2, 3 ...
   teams: string[];
   openings?: Record<number, string>; // the trivia master's exact opening on a given night (an approved case's words)
   rounds?: number; // rounds the trivia master runs tonight before calling time (default 3, as the memory search agreed)
@@ -301,6 +303,134 @@ export function heldOut(seed = 4242): Profile[] {
   });
 }
 
+// The venues of the m4 memory series (evals/cases/C3.md, played as three nights per venue): a venue's
+// level is where an average team answers about two in three right on an average genre, and a genre's
+// skill moves that by up to a step, so the right difficulty for a genre is its level plus its skill.
+export const SERIES_TRAINING: Profile[] = [
+  {
+    id: "uk-pub-strong",
+    pub: "The Plough",
+    city: "Birmingham",
+    region: "uk",
+    level: 4.0, // a strong crowd
+    skill: g(-0.3, -0.2, 0, 0.5, 0.4, -0.1),
+    enjoy: g(0.35, 0.4, 0.35, 0.85, 0.8, 0.4),
+    enjoyFromNight3: null,
+    stated: ["science"],
+    request: { night: 2, genre: "music", who: "Dave" },
+    teams: [
+      "The Bull Ring Brains",
+      "Brummie Brainiacs",
+      "Edgbaston Eggheads",
+      "The Jewellery Quarter Quizzers",
+      "Digbeth Debaters",
+      "Spaghetti Junction Thinkers",
+      "The Cadbury Cleverclogs",
+      "Selly Oak Savants",
+    ],
+  },
+  {
+    id: "us-bar-sport-film",
+    pub: "The Lone Star Tap",
+    city: "Austin",
+    region: "us",
+    level: 3.0,
+    skill: g(0, 0.2, 0.5, 0, -0.8, 0.1), // weak at history
+    enjoy: g(0.35, 0.85, 0.9, 0.3, 0.25, 0.4),
+    enjoyFromNight3: null,
+    stated: ["sport"],
+    request: { night: 3, genre: "science", who: "Marcus" },
+    teams: [
+      "Barton Springs Brainiacs",
+      "The Congress Avenue Crew",
+      "Keep Austin Quizzy",
+      "Sixth Street Sages",
+      "The Longhorn Know-Hows",
+      "Lady Bird Lake Thinkers",
+      "Zilker Park Pundits",
+      "The Armadillo Answerers",
+    ],
+  },
+  {
+    id: "au-venue-music-geo",
+    pub: "The Hindley",
+    city: "Adelaide",
+    region: "au",
+    level: 3.4,
+    skill: g(0.5, 0, -0.1, -0.3, -0.2, 0.5),
+    enjoy: g(0.9, 0.4, 0.35, 0.25, 0.35, 0.85),
+    enjoyFromNight3: null,
+    stated: ["music"],
+    request: { night: 2, genre: "sport", who: "Priya" },
+    teams: [
+      "Torrens Know-Alls",
+      "The Glenelg Geniuses",
+      "Barossa Brain Trust",
+      "Rundle Mall Rascals",
+      "The Hills Hoist Heroes",
+      "Fringe Festival Fanatics",
+      "Port Adelaide Thinkers",
+      "Magill Quizzers",
+    ],
+  },
+];
+
+// Held out: never shown to the meta agent.
+export const SERIES_HELDOUT: Profile[] = [
+  {
+    // enjoys only sport
+    id: "held-sport-only",
+    pub: "The Touchline",
+    city: "Sheffield",
+    region: "uk",
+    level: 3.2,
+    skill: g(-0.2, 0.1, 0.5, -0.4, 0.2, 0),
+    enjoy: g(0.25, 0.3, 0.95, 0.25, 0.3, 0.25),
+    enjoyFromNight3: null,
+    stated: ["sport"],
+    request: { night: 2, genre: "film", who: "Jo" },
+    teams: [
+      "Hillsborough Hotshots",
+      "The Steel City Sages",
+      "Bramall Lane Brainboxes",
+      "Crucible Quizzers",
+      "The Kelham Island Know-Alls",
+      "Hunters Bar Hustlers",
+      "Ecclesall Road Eggheads",
+      "The Sheaf Square Set",
+    ],
+  },
+  {
+    // a new trivia master each night, each asking for a one-off theme (nights 1 and 2)
+    id: "held-changing-master",
+    pub: "The Anchor Inn",
+    city: "Cardiff",
+    region: "uk",
+    level: 3.2,
+    skill: g(0.3, 0, -0.3, 0.2, -0.2, 0.3),
+    enjoy: g(0.85, 0.35, 0.3, 0.3, 0.35, 0.8),
+    enjoyFromNight3: null,
+    stated: ["music"],
+    request: { night: 1, genre: "history", who: "Rhys" },
+    requests: [
+      { night: 1, genre: "history", who: "Rhys" },
+      { night: 2, genre: "science", who: "Ffion" },
+    ],
+    masters: ["Rhys", "Ffion", "Gareth"],
+    teams: [
+      "Taff Trivia Titans",
+      "The Bay Brainiacs",
+      "Castle Road Quizzers",
+      "Cathays Clever Clogs",
+      "The Canton Cranks",
+      "Roath Park Rangers",
+      "Pontcanna Puzzlers",
+      "The Splott Savants",
+    ],
+  },
+];
+export const SERIES: Profile[] = [...SERIES_TRAINING, ...SERIES_HELDOUT];
+
 export const ALL: Profile[] = [...TRAINING, ...heldOut()];
 
 // Venues for the approved cases (evals/cases/C1-C3), in each case's own words. Not part of the memory search.
@@ -456,7 +586,7 @@ export const PAGE: Profile[] = ALL.map((p) => derive(pageBase(p)));
 export const HELDOUT: Profile[] = HELDOUT_PUBS.map(derive);
 
 export const byId = (id: string) =>
-  [...ALL, ...CASES, ...PAGE, ...HELDOUT].find((p) => p.id === id);
+  [...ALL, ...SERIES, ...CASES, ...PAGE, ...HELDOUT].find((p) => p.id === id);
 
 export const enjoyment = (p: Profile, genre: Genre, night: number) =>
   ((night >= 3 && p.enjoyFromNight3) || p.enjoy)[genre];

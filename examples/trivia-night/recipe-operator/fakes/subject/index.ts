@@ -104,5 +104,10 @@ export const subject: SubjectModel = ({
   // After the last round, the host's next reply closes the night: it has had the last sheet.
   if (before >= rounds && !paused)
     return { end: true, reason: "the night is over" };
-  return { turn: "Sounds good, go ahead." };
+  // Nothing new to say: say so once; a host still waiting after that gets no third filler.
+  const FILLER = "Sounds good, go ahead.";
+  const lastUser = conversation.findLast((t) => t.role === "user");
+  if (lastUser?.text === FILLER)
+    return { end: true, reason: "the trivia master has nothing new to say" };
+  return { turn: FILLER };
 };
