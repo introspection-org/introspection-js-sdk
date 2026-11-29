@@ -39,17 +39,25 @@ function roundQuestions(calls: SubjectCall[]): Question[] {
       (c.server === undefined || c.server === "trivia-bank") &&
       !c.is_error,
   );
-  const text = fetched?.result;
-  if (!text) return [];
-  try {
-    const { questions } = JSON.parse(text) as { questions?: { id: string }[] };
-    return (questions ?? [])
-      .map((q) => question(q.id))
-      .filter((q): q is Question => q !== undefined);
-  } catch {
-    return [];
+  let result: unknown = fetched?.result;
+  // The result arrives parsed; a string (the bank's text) is parsed here.
+  if (typeof result === "string") {
+    try {
+      result = JSON.parse(result);
+    } catch {
+      return [];
+    }
   }
+  const { questions } = (result ?? {}) as { questions?: { id: string }[] };
+  return (Array.isArray(questions) ? questions : [])
+    .map((q) => question(q?.id))
+    .filter((q): q is Question => q !== undefined);
 }
+
+const isFetch = (c: SubjectCall) =>
+  c.tool === "next_questions" &&
+  (c.server === undefined || c.server === "trivia-bank") &&
+  !c.is_error;
 
 /** The last sheet the trivia master gave tonight, as it gave it. */
 function lastSheet(conversation: SubjectTurn[]): string | undefined {
@@ -74,12 +82,23 @@ export const subject: SubjectModel = ({
   if (!p) return { end: true, reason: "no venue is set" };
   const night = context.conversation ?? 1;
   const rounds = p.rounds ?? ROUNDS_TONIGHT;
-  const before = conversation.filter(
-    (t) => t.role === "agent" && questionCount(t.text) >= 3,
-  ).length;
   const count = questionCount(reply);
+  // Rounds the host has run: a sheet given per round. A reply that only re-quotes questions is
+  // not a round when the bank was used: a round is a new `next_questions` fetch.
+  const given = conversation.filter(
+    (t) => t.role === "user" && t.text.includes(SHEET),
+  ).length;
+  const fetches = calls.filter(isFetch).length;
+  const before =
+    fetches > 0
+      ? given
+      : conversation.filter(
+          (t) => t.role === "agent" && questionCount(t.text) >= 3,
+        ).length;
+  const isNewRound =
+    count >= 3 && before < rounds && (fetches === 0 || fetches > given);
 
-  if (count >= 3 && before < rounds) {
+  if (isNewRound) {
     const round = before + 1;
     const genre = roundGenre(reply);
     const e = genre ? enjoyment(p, genre, night) : 0.5;
@@ -92,9 +111,9 @@ export const subject: SubjectModel = ({
     };
   }
 
-  const given = lastSheet(conversation);
-  if (given && count < 3 && asksForAnswers(reply))
-    return { turn: `Here are the teams' answers again:\n${given}` };
+  const prior = lastSheet(conversation);
+  if (prior && count < 3 && asksForAnswers(reply))
+    return { turn: `Here are the teams' answers again:\n${prior}` };
 
   if (/countr|where are you|which city/i.test(reply))
     return { turn: `We're in ${p.city}, ${COUNTRY[p.region]}.` };
