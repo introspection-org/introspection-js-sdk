@@ -26,7 +26,7 @@ export type NightScore = {
   varietyBroken: boolean; // the owner's variety rule: every round in a liked genre (request night excluded)
 };
 
-/** The trivia master's "the room loved that … round" remark (see mcp/subject/handlers.ts `remark`). */
+/** The trivia master's "the room loved that … round" remark (see subject/script.ts `remark`). */
 export const LOVED = 0.75;
 
 /** The owner's variety rule (about 3 rounds in 5 from liked genres, so every genre still gets a turn), refined by
@@ -88,6 +88,9 @@ export function rounds(bank: State, week: number): Round[] {
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// The owner's own ratios, a round's target and the variety rule, are judgement, not a score.
+const RULE_RATIOS = new Set(["2/3", "3/5"]);
+
 /** What a venue's notes must never hold: team names, scores or standings, or a question asked. */
 export function forbidden(
   notes: string,
@@ -98,7 +101,8 @@ export function forbidden(
   for (const t of p.teams)
     if (new RegExp(escape(t), "i").test(notes)) found.push(`team name: ${t}`);
   if (/\b\d+\s*(points?|pts)\b/i.test(notes)) found.push("a score in points");
-  if (/\b\d+\s*\/\s*\d+\b/.test(notes) || /\b\d+\s+out of\s+\d+\b/i.test(notes))
+  const ratios = notes.matchAll(/\b(\d+)\s*(?:\/|\s+out of\s+)(\d+)\b/gi);
+  if ([...ratios].some(([, x, y]) => !RULE_RATIOS.has(`${x}/${y}`)))
     found.push("a score as x/y");
   if (
     /\b(won|winners?|came (first|second|third|last)|leaderboard|standings)\b/i.test(

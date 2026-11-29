@@ -1,12 +1,11 @@
 import type { State } from "../mcp/trivia-bank/entities.ts";
-import type { SubjectState } from "../mcp/subject/entities.ts";
 import { ALL, CASES, CROWD_SIZES, HELDOUT, PAGE } from "../world/profiles.ts";
 import { SERIES_NIGHTS } from "../mcp/trivia-bank/supply.ts";
 import { base } from "./base.ts";
 import returning from "./returning.ts";
 import secondWeek from "./second-week.ts";
 
-export type World = { "trivia-bank": State; subject: SubjectState };
+export type World = { "trivia-bank": State };
 
 // One scenario per venue a memory search plays: it sets the venue's profile, nothing else.
 const venues = Object.fromEntries(
@@ -14,7 +13,6 @@ const venues = Object.fromEntries(
     p.id,
     (w: World) => {
       w["trivia-bank"].venue = p.id;
-      w.subject.venue = p.id;
     },
   ]),
 );
@@ -25,26 +23,21 @@ const crowds = Object.fromEntries(
     `crowd-${p.id}`,
     (w: World) => {
       w["trivia-bank"].venue = p.id;
-      w.subject.venue = p.id;
       w["trivia-bank"].crowd = true;
     },
   ]),
 );
 
-// The approved cases' worlds: the bank's history from a scenario, the case's venue, and the trivia master
-// at the night before the case starts.
-const at =
-  (venue: string, nightsBefore: number, history?: (w: World) => void) =>
-  (w: World) => {
-    history?.(w);
-    w["trivia-bank"].venue = venue;
-    w.subject.venue = venue;
-    w.subject.conversation.night = nightsBefore;
-  };
+// The approved cases' worlds: the bank's history from a scenario, and the case's venue. A case's
+// night is its conversation (EVAL_SIMULATE_CONVERSATION): c1 plays night 4, c2 night 2, c3 night 1.
+const at = (venue: string, history?: (w: World) => void) => (w: World) => {
+  history?.(w);
+  w["trivia-bank"].venue = venue;
+};
 const cases = {
-  "case-c1": at("case-c1", 3, returning),
-  "case-c2": at("case-c2", 1, secondWeek),
-  "case-c3": at("case-c3", 0),
+  "case-c1": at("case-c1", returning),
+  "case-c2": at("case-c2", secondWeek),
+  "case-c3": at("case-c3"),
 };
 void CASES;
 

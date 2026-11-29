@@ -19,6 +19,18 @@ for (const line of readFileSync(
   (REAL[cell] ??= []).push(q);
 }
 
+/**
+ * The answers of the real questions in a genre, for a region and the global questions, every
+ * difficulty: what a team might plausibly write for a round of that genre.
+ */
+export function realAnswers(genre: Genre, region: Region): string[] {
+  return [region, "global"].flatMap((r) =>
+    Object.entries(REAL)
+      .filter(([cell]) => cell.startsWith(`${genre}-${r}-`))
+      .flatMap(([, qs]) => qs.map((q) => q.answer)),
+  );
+}
+
 export const GENRES: Genre[] = [
   "music",
   "film",
