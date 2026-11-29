@@ -1,15 +1,14 @@
-// The venue's trivia master, as the subject of a memory series: eval-simulate serves it at
-// POST /_subject/next-turn and the native adapter asks it for the next turn after each of the
-// host's replies. It is pure: the night is the conversation, and everything else is read from
-// what the host said, the calls it made and the bank's state.
+// The venue's trivia master, as the subject of a memory series: Harbor's adapter runs
+// `eval-simulate subject` for the next turn after each of the host's replies. It is pure: the
+// night is the conversation, and everything else is read from what the host said and the calls
+// it made. The bank's seed is the conversation's seed.
 import type {
-  RecordedCall,
+  SubjectCall,
   SubjectModel,
   SubjectTurn,
 } from "@introspection-ai/eval-simulate/mcp";
 import type { Question } from "../mcp/trivia-bank/entities.ts";
 import { question } from "../mcp/trivia-bank/supply.ts";
-import type { World } from "../scenarios/index.ts";
 import { byId, crowd, enjoyment } from "../world/profiles.ts";
 import {
   COUNTRY,
@@ -33,13 +32,14 @@ const SHEET = "Here's the sheet for that round:\n";
 const LAST = "\nThat's our last round tonight.";
 
 /** The questions of the bank's last `next_questions` answer: the round the host is reading out. */
-function roundQuestions(calls: RecordedCall[]): Question[] {
+function roundQuestions(calls: SubjectCall[]): Question[] {
   const fetched = calls.findLast(
-    (c) => c.server === "trivia-bank" && c.tool === "next_questions",
+    (c) =>
+      c.tool === "next_questions" &&
+      (c.server === undefined || c.server === "trivia-bank") &&
+      !c.is_error,
   );
-  const text = (
-    fetched?.result as { content?: { type: string; text?: string }[] }
-  )?.content?.find((c) => c.type === "text")?.text;
+  const text = fetched?.result;
   if (!text) return [];
   try {
     const { questions } = JSON.parse(text) as { questions?: { id: string }[] };
@@ -63,13 +63,12 @@ const asksForAnswers = (message: string) =>
   /\b(answers?|sheets?)\b/i.test(message) &&
   /\?|\b(please|again|send|share|give|need|resend|repeat)\b/i.test(message);
 
-export const subject: SubjectModel<World> = ({
+export const subject: SubjectModel = ({
   context,
   reply,
   question: paused,
   conversation,
   calls,
-  states,
 }) => {
   const p = context.subject ? byId(context.subject) : undefined;
   if (!p) return { end: true, reason: "no venue is set" };
@@ -86,7 +85,7 @@ export const subject: SubjectModel<World> = ({
     const e = genre ? enjoyment(p, genre, night) : 0.5;
     const questions = roundQuestions(calls);
     const written = questions.length
-      ? sheet(p, questions, states["trivia-bank"].seed)
+      ? sheet(p, questions, context.seed)
       : unmarkedSheet(p, night, round, count, genre);
     return {
       turn: `${remark(e, genre)} ${SHEET}${written}${round >= rounds ? LAST : ""}`,

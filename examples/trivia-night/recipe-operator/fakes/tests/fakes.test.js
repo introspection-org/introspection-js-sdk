@@ -53,24 +53,14 @@ const turnOf = (p, reply, { conversation = [], calls = [], seed = 1 } = {}) =>
     conversation,
     turn: conversation.filter((t) => t.role === "user").length + 1,
     calls,
-    states: world(p.id, new Date("2026-11-20T09:00:00Z"), seed),
-    initial: world(p.id, new Date("2026-11-20T09:00:00Z"), seed),
     random: () => 0.5,
   });
 const fetched = (questions) => ({
   server: "trivia-bank",
   tool: "next_questions",
-  args: {},
-  result: {
-    content: [
-      {
-        type: "text",
-        text: JSON.stringify({
-          questions: questions.map(({ id }) => ({ id })),
-        }),
-      },
-    ],
-  },
+  arguments: {},
+  result: JSON.stringify({ questions: questions.map(({ id }) => ({ id })) }),
+  is_error: false,
 });
 const read = (questions) =>
   questions.map((q, i) => `${i + 1}. ${q.text}`).join("\n");

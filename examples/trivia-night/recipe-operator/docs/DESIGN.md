@@ -56,7 +56,7 @@ The trivia host runs a pub's weekly quiz night together with the venue's trivia 
 
 - **Questions:** synthetic placeholders, 200 per genre × region × level, built in code (`supply.ts`). That is sized so no series runs short; the real bank holds only 240 in total and never repeats a question at a venue.
 - **Relaxing:** the fake relaxes only difficulty when a filter runs dry.
-- **Simulated venues:** for the memory search and the cases, `fakes/world/` holds the simulated venues (`profiles.ts`: 3 training, 8 held-out, and the three case venues). `fakes/subject/` is the trivia master, the subject of a memory series: `eval-simulate` serves it at `POST /_subject/next-turn`, and Harbor's native adapter asks it for each next turn. Its answer sheets hold the round's real answers, right exactly where the bank marks a team right. In venue worlds the bank marks each answer from the venue's profile.
+- **Simulated venues:** for the memory search and the cases, `fakes/world/` holds the simulated venues (`profiles.ts`: 3 training, 8 held-out, and the three case venues). `fakes/subject/` is the trivia master, the subject of a memory series: Harbor's adapter runs `eval-simulate subject` on the host for each next turn. Its answer sheets hold the round's real answers, right exactly where the bank marks a team right. In venue worlds the bank marks each answer from the venue's profile.
 - **Scenarios:** base (a new venue), `returning`, `second-week`, one per venue, and `case-c1`/`case-c2`/`case-c3`.
 - **Checks:** the world's own checks (replay, supply, can-tell, other-country, guards) are in `fakes/tests/world.test.js`.
 
