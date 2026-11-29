@@ -1,0 +1,1 @@
+Hi! First quiz night with you here at The Lord Nelson in Sydney. Three rounds tonight, we've got a band on at nine. The regulars reckon they're big on film and music. Teams: Quizzly Bears, Les Quizerables, Trivia Newton-John, The Bondi Brainstormers, Opera House Party.

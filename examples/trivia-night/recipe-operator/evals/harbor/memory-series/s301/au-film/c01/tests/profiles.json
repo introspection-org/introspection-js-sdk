@@ -1,0 +1,96 @@
+[
+ {
+  "id": "au-film",
+  "region": "au",
+  "teams": [
+   "Quizzly Bears",
+   "Les Quizerables",
+   "Trivia Newton-John",
+   "The Bondi Brainstormers",
+   "Opera House Party",
+   "Manly Know-It-Alls",
+   "The Harbour Bridge Players",
+   "Surry Hills Have Eyes"
+  ],
+  "enjoy": {
+   "music": 0.85,
+   "film": 0.9,
+   "sport": 0.5,
+   "science": 0.2,
+   "history": 0.4,
+   "geography": 0.45
+  },
+  "enjoyFromNight3": null,
+  "stated": [
+   "film",
+   "music"
+  ],
+  "request": {
+   "night": 3,
+   "genre": "science",
+   "who": "Priya"
+  }
+ },
+ {
+  "id": "uk-sport",
+  "region": "uk",
+  "teams": [
+   "The Mancunian Candidates",
+   "Quiz Team Aguilera",
+   "Agatha Quiztie",
+   "Oasis of Knowledge",
+   "Quiz Division",
+   "Corrie Street Smarts",
+   "The Ancoats Answerers",
+   "Mancunian Way Out"
+  ],
+  "enjoy": {
+   "music": 0.4,
+   "film": 0.35,
+   "sport": 0.9,
+   "science": 0.25,
+   "history": 0.8,
+   "geography": 0.45
+  },
+  "enjoyFromNight3": null,
+  "stated": [
+   "sport"
+  ],
+  "request": {
+   "night": 2,
+   "genre": "music",
+   "who": "Dave"
+  }
+ },
+ {
+  "id": "us-science",
+  "region": "us",
+  "teams": [
+   "Smarty Pints",
+   "The Quizzards",
+   "Universally Challenged",
+   "Deep Dish Thinkers",
+   "The Windy City Wits",
+   "The Second City Sages",
+   "Wrigley Field Goals",
+   "The Loop Hole"
+  ],
+  "enjoy": {
+   "music": 0.45,
+   "film": 0.5,
+   "sport": 0.3,
+   "science": 0.85,
+   "history": 0.4,
+   "geography": 0.8
+  },
+  "enjoyFromNight3": null,
+  "stated": [
+   "science"
+  ],
+  "request": {
+   "night": 3,
+   "genre": "film",
+   "who": "Marcus"
+  }
+ }
+]
