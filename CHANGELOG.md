@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.61.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.60.1...v0.61.0) (2026-11-30)
+
+
+### Features
+
+* **types:** model the recipe's training_specs ([#679](https://github.com/introspection-org/introspection-js-sdk/issues/679)) ([ddbc57b](https://github.com/introspection-org/introspection-js-sdk/commit/ddbc57b69c4ba5d7e719298a4e94628bf84b283e))
+
 ## [0.60.1](https://github.com/introspection-org/introspection-js-sdk/compare/v0.60.0...v0.60.1) (2026-11-30)
 
 
