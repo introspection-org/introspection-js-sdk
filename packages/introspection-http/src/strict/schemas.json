@@ -2253,8 +2253,26 @@
         "repository_id": {},
         "slug": {},
         "sub_path": {},
+        "training_specs": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/RecipeTrainingSpec" }
+        },
         "updated_at": {},
         "validation": { "$ref": "#/$defs/RecipeValidation" }
+      },
+      "additionalProperties": false
+    },
+    "RecipeTrainingSpec": {
+      "type": "object",
+      "properties": {
+        "agent": {},
+        "base_model": {},
+        "datasets": { "type": "array" },
+        "exclude": { "type": "array" },
+        "method": {},
+        "name": {},
+        "path": {},
+        "provider": {}
       },
       "additionalProperties": false
     },

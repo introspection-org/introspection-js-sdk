@@ -26,9 +26,30 @@ export interface Recipe {
   agents?: string[] | null;
   /** The issue providers this version declares. Null until checked. */
   issue_providers?: string[] | null;
+  /**
+   * The training specs this version defines, from `training/<name>.yaml`.
+   * Null until checked.
+   */
+  training_specs?: RecipeTrainingSpec[] | null;
   created_by_member_id: Uuid;
   created_at: IsoDate;
   updated_at: IsoDate;
+}
+
+/** A training spec a recipe version defines, from `training/<name>.yaml`. */
+export interface RecipeTrainingSpec {
+  /** The spec's path in the recipe, such as `training/prompt-router.yaml`. */
+  path: string;
+  name: string;
+  /** The agent the spec trains. */
+  agent?: string | null;
+  /** The training provider. */
+  provider?: "fireworks" | "tinker" | null;
+  base_model?: string | null;
+  method?: string | null;
+  /** The datasets the spec trains on. */
+  datasets?: string[];
+  exclude?: string[];
 }
 
 /** One finding of a recipe check. */
