@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.60.1](https://github.com/introspection-org/introspection-js-sdk/compare/v0.60.0...v0.60.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* **pi:** gen_ai.response.model names the model that answered ([#677](https://github.com/introspection-org/introspection-js-sdk/issues/677)) ([385ef8a](https://github.com/introspection-org/introspection-js-sdk/commit/385ef8a8fe85e9e0208a4c4a293c88a3635764a0))
+
 ## [0.60.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.59.0...v0.60.0) (2026-11-29)
 
 
