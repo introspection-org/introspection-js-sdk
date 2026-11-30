@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   ConnectorsApi,
   ConversationsApi,
+  EndpointsApi,
   EventsApi,
   HttpClient,
   ImagesApi,
@@ -596,6 +597,18 @@ describe("strict decoding on", () => {
     await expect(
       strictGet({ id: "r1", budget_exhausted: null }),
     ).rejects.toBeInstanceOf(SchemaDriftError);
+  });
+
+  it("models an endpoint's training provider and the training kind", async () => {
+    const records = [
+      { id: "e1", kind: "training", training_provider: "fireworks" },
+      { id: "e2", kind: "llm", training_provider: "tinker" },
+      { id: "e3", kind: "api", training_provider: null },
+    ];
+    const endpoints = new EndpointsApi(client(page(records), true));
+    const out: unknown[] = [];
+    for await (const e of endpoints.list()) out.push(e);
+    expect(out).toEqual(records);
   });
 
   it("models connection integrations, the org's live subscription, endpoint and discovery fields, and a member's own connection", async () => {

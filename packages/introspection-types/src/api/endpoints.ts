@@ -1,7 +1,7 @@
 import type { CursorParams, IsoDate, Uuid } from "./common.js";
 import type { ProjectRef } from "./projects.js";
 
-export type EndpointKind = "llm" | "api" | "mcp";
+export type EndpointKind = "llm" | "api" | "mcp" | "training";
 
 export interface EndpointMetadata {
   mcp_server_id?: string | null;
@@ -65,6 +65,11 @@ export interface Endpoint {
   authorized_application_id: Uuid | null;
   /** The last tool discovery run against a `kind: mcp` endpoint; null for other kinds. */
   mcp_check?: EndpointMcpCheck | null;
+  /**
+   * The training provider an endpoint on a provider's host trains on; null
+   * otherwise.
+   */
+  training_provider?: "fireworks" | "tinker" | null;
   created_by_member_id: Uuid;
   created_at: IsoDate;
   updated_at: IsoDate;
