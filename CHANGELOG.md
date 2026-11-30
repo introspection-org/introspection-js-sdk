@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.62.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.61.0...v0.62.0) (2026-11-30)
+
+
+### Features
+
+* **types:** model the endpoint's training_provider and training kind ([#681](https://github.com/introspection-org/introspection-js-sdk/issues/681)) ([1624f1c](https://github.com/introspection-org/introspection-js-sdk/commit/1624f1ca20e2f23dc77e9b9229e99fc26dae4185))
+
 ## [0.61.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.60.1...v0.61.0) (2026-11-30)
 
 
