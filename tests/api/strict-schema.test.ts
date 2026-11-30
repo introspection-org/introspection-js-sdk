@@ -392,7 +392,7 @@ describe("strict decoding on", () => {
     );
   });
 
-  it("models project display ID prefixes, recipe agents and the issue display key", async () => {
+  it("models project display ID prefixes, recipe agents and training specs and the issue display key", async () => {
     const strictGet = <T>(schema: string, body: unknown) =>
       client(body, true).request<T>({ method: "GET", path: "/v1/x", schema });
     const project = {
@@ -427,6 +427,32 @@ describe("strict decoding on", () => {
       updated_at: "2026-11-06T00:00:00Z",
     };
     await expect(strictGet("Recipe", recipe)).resolves.toEqual(recipe);
+    const trained = {
+      ...recipe,
+      training_specs: [
+        {
+          path: "training/prompt-router.yaml",
+          name: "prompt-router",
+          agent: "triage",
+          provider: "fireworks",
+          base_model: "qwen3-8b",
+          method: "sft",
+          datasets: ["router-traces"],
+          exclude: [],
+        },
+        { path: "training/minimal.yaml", name: "minimal" },
+      ],
+    };
+    await expect(strictGet("Recipe", trained)).resolves.toEqual(trained);
+    await expect(
+      strictGet("Recipe", { ...recipe, training_specs: null }),
+    ).resolves.toEqual({ ...recipe, training_specs: null });
+    await expect(
+      strictGet("Recipe", {
+        ...trained,
+        training_specs: [{ ...trained.training_specs[1], epochs: 3 }],
+      }),
+    ).rejects.toThrow("$.training_specs[0].epochs");
     const issue = { id: "i1", display_index: 7, display_key: "I-7" };
     await expect(strictGet("Issue", issue)).resolves.toEqual(issue);
   });

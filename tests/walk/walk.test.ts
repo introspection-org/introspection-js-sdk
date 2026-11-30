@@ -729,8 +729,9 @@ walk("SDK end-to-end walk", { concurrent: false }, () => {
           },
         );
         recipe = versioned!;
-        // The agents, issue providers and description are whatever the recipe
-        // declares, and a recording that predates the first two has neither.
+        // The agents, issue providers, training specs and description are
+        // whatever the recipe declares, and a recording that predates the first
+        // three has none of them.
         if (recipe.agents) expect(recipe.agents.length).toBeGreaterThan(0);
         expect(recipe.description).toBeTruthy();
         expect(
@@ -738,6 +739,7 @@ walk("SDK end-to-end walk", { concurrent: false }, () => {
             ...recipe,
             agents: undefined,
             issue_providers: undefined,
+            training_specs: undefined,
             description: undefined,
           }),
         ).toMatchInlineSnapshot(`
@@ -770,6 +772,7 @@ walk("SDK end-to-end walk", { concurrent: false }, () => {
             "repository_id": "[uuid]",
             "slug": "hello-mcp-[run]-production-main-[sha]",
             "sub_path": ".",
+            "training_specs": undefined,
             "updated_at": "[timestamp]",
             "validation": {
               "checked_at": "[timestamp]",

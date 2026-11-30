@@ -213,6 +213,7 @@ export type {
   Recipe,
   RecipeValidation,
   RecipeValidationDiagnostic,
+  RecipeTrainingSpec,
   RecipeListParams,
   Repository,
   RepositoryProvider,
