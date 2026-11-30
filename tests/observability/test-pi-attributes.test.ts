@@ -285,6 +285,19 @@ Earlier context.
 });
 
 describe("chatResponseAttributes", () => {
+  it("names the model that answered when a fallback replaced the requested one", () => {
+    const attrs = chatResponseAttributes(
+      assistantMessage({
+        model: "accounts/acme/models/tuned",
+        responseModel: "accounts/fireworks/models/glm-5p3-flash",
+        content: [{ type: "text", text: "ok" }],
+      }),
+    );
+    expect(attrs["gen_ai.response.model"]).toBe(
+      "accounts/fireworks/models/glm-5p3-flash",
+    );
+  });
+
   it("preserves oversized output message contents losslessly", () => {
     const bigText = "y".repeat(70_000);
     const attrs = chatResponseAttributes(

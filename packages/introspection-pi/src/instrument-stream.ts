@@ -371,8 +371,9 @@ function recordCompletionMetrics(
   errorType: string | undefined,
 ): void {
   const attributes = chatMetricAttributes(model);
-  if (message.model) {
-    attributes[GenAi.RESPONSE_MODEL] = message.model;
+  const responseModel = message.responseModel ?? message.model;
+  if (responseModel) {
+    attributes[GenAi.RESPONSE_MODEL] = responseModel;
   }
 
   const durationAttributes = errorType

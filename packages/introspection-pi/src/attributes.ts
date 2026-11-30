@@ -196,8 +196,11 @@ export function chatResponseAttributes(message: AssistantMessage): Attributes {
   if (message.responseId) {
     attributes[GenAi.RESPONSE_ID] = message.responseId;
   }
-  if (message.model) {
-    attributes[GenAi.RESPONSE_MODEL] = message.model;
+  // A fallback that answered in place of the requested model names itself in
+  // `responseModel`; `model` keeps the requested one.
+  const responseModel = message.responseModel ?? message.model;
+  if (responseModel) {
+    attributes[GenAi.RESPONSE_MODEL] = responseModel;
   }
 
   return attributes;
