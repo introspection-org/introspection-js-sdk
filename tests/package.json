@@ -46,13 +46,13 @@
     "@pollyjs/adapter-node-http": "^6.0.6",
     "@pollyjs/core": "^6.0.6",
     "@pollyjs/persister-fs": "^6.0.6",
-    "@types/node": "^22.20.5",
-    "@vitest/coverage-v8": "^5.1.0",
+    "@types/node": "^22.20.7",
+    "@vitest/coverage-v8": "^5.1.2",
     "apache-arrow": "^21.2.0",
     "dotenv": "^18.0.10",
     "jose": "^6.2.12",
     "typebox": "^1.4.7",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   }
 }

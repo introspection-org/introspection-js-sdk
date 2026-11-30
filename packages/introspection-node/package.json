@@ -57,7 +57,7 @@
     "@opentelemetry/semantic-conventions": "^1.45.0",
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "^22.20.5",
+    "@types/node": "^22.20.7",
     "eslint": "^9.39.5",
     "typescript": "6.0.3"
   },
