@@ -1242,10 +1242,11 @@ walk("SDK end-to-end walk", { concurrent: false }, () => {
         )!;
         // Tool discovery runs behind the grant, so its state is a matter of
         // timing and stays out of the snapshot. A recording that predates
-        // `metadata.integration_id` has a connector endpoint's null.
+        // `metadata.integration_id` or `training_provider` has an MCP
+        // endpoint's null.
         expect(
           stable({
-            ...endpoint,
+            ...withDefaults(endpoint, { training_provider: null }),
             mcp_check: undefined,
             metadata: withDefaults(endpoint.metadata, { integration_id: null }),
           }),
@@ -1278,6 +1279,7 @@ walk("SDK end-to-end walk", { concurrent: false }, () => {
             "project_id": "[uuid]",
             "runtime_group_id": "[uuid]",
             "runtime_id": null,
+            "training_provider": null,
             "updated_at": "[timestamp]",
             "verify_path": null,
           }

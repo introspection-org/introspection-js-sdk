@@ -592,6 +592,7 @@
         "project_id": {},
         "runtime_group_id": {},
         "runtime_id": {},
+        "training_provider": {},
         "updated_at": {},
         "verify_path": {}
       },
