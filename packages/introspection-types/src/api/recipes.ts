@@ -36,6 +36,12 @@ export interface Recipe {
   updated_at: IsoDate;
 }
 
+/**
+ * A training provider: what a recipe's training spec trains on, and the
+ * provider a training key's host belongs to.
+ */
+export type RecipeTrainingProvider = "fireworks" | "tinker" | "baseten";
+
 /** A training spec a recipe version defines, from `training/<name>.yaml`. */
 export interface RecipeTrainingSpec {
   /** The spec's path in the recipe, such as `training/prompt-router.yaml`. */
@@ -44,7 +50,7 @@ export interface RecipeTrainingSpec {
   /** The agent the spec trains. */
   agent?: string | null;
   /** The training provider. */
-  provider?: "fireworks" | "tinker" | null;
+  provider?: RecipeTrainingProvider | null;
   base_model?: string | null;
   method?: string | null;
   /** The datasets the spec trains on. */

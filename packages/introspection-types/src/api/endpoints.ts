@@ -1,7 +1,12 @@
 import type { CursorParams, IsoDate, Uuid } from "./common.js";
 import type { ProjectRef } from "./projects.js";
+import type { RecipeTrainingProvider } from "./recipes.js";
 
-export type EndpointKind = "llm" | "api" | "mcp" | "training";
+/**
+ * An endpoint's role. `inference` is a training run's checkpoint the
+ * platform deploys on an inference backend ({@link EndpointInference}).
+ */
+export type EndpointKind = "llm" | "api" | "mcp" | "training" | "inference";
 
 export interface EndpointMetadata {
   mcp_server_id?: string | null;
@@ -44,6 +49,110 @@ export interface EndpointMcpCheck {
   error_message?: string | null;
 }
 
+/**
+ * Where an inference endpoint's checkpoint is deployed. `fireworks` and
+ * `kubernetes` may answer 501 `inference_not_implemented` until the Control
+ * Plane builds their deploy. A backend added later reaches the caller as the
+ * server sent it.
+ */
+export type InferenceBackend = "baseten" | "fireworks" | "kubernetes";
+
+/**
+ * Where an inference endpoint's deployment stands. A worker owns it past
+ * `deploying`; the endpoint binds into sessions only while `active`.
+ * `failed` carries a `failure_reason` (delete the endpoint to deploy again),
+ * `deleting` is being undeployed, and `disabled` is scaled to no replicas on
+ * purpose, keeping the deployment. A status added later reaches the caller
+ * as the server sent it.
+ */
+export type InferenceStatus =
+  "deploying" | "active" | "failed" | "deleting" | "disabled";
+
+/**
+ * What an inference endpoint deploys: a training run's checkpoint, on the
+ * backend's hardware. The `inference` block of `POST /v1/endpoints`.
+ */
+export interface EndpointInferenceSpec {
+  backend: InferenceBackend;
+  /** The training run whose checkpoint it serves; shown and linked, not read by the Control Plane. */
+  training_task_id?: Uuid | null;
+  /** The backend's checkpoint path, such as `bt://loops:{run}/sampler_weights/final`. */
+  checkpoint: string;
+  /** The checkpoint's base model. */
+  base_model: string;
+  /** The backend's name for the hardware, such as `RTX-PRO-6000:8`. */
+  instance_type: string;
+  /** `0` (the default) lets an idle model scale to zero. */
+  min_replicas?: number;
+  /** Defaults to `1`. */
+  max_replicas?: number;
+  /**
+   * Baseten: an existing workspace secret that supplies `HF_TOKEN` for the
+   * base weights. A Baseten deploy names exactly one of this and
+   * `hf_endpoint_id`.
+   */
+  hf_secret_name?: string | null;
+  /**
+   * Baseten: the project's Hugging Face key (an endpoint on
+   * `router.huggingface.co`). The deploy copies its token into the owner's
+   * Baseten workspace as the secret Baseten downloads the base weights with.
+   */
+  hf_endpoint_id?: Uuid | null;
+}
+
+/**
+ * A `kind: inference` endpoint's deployment: what was asked for and the
+ * worker's progress on it.
+ */
+export interface EndpointInference {
+  backend: InferenceBackend;
+  training_task_id: Uuid | null;
+  checkpoint: string;
+  base_model: string;
+  instance_type: string;
+  min_replicas: number;
+  max_replicas: number;
+  hf_secret_name: string | null;
+  hf_endpoint_id: Uuid | null;
+  /** Identifies one deploy; a worker's write lands only on its own. */
+  deploy_id: Uuid;
+  status: InferenceStatus;
+  failure_reason: string | null;
+  /** Where the deployed model answers (OpenAI-compatible); null until `active`. */
+  base_url: string | null;
+  /** The `model` a request names on `base_url`; null until `active`. */
+  model: string | null;
+  /** The backend's own ids for the deployment, such as Baseten's `model_id`. */
+  backend_ref: Record<string, string>;
+  requested_at: IsoDate;
+  updated_at: IsoDate;
+}
+
+/**
+ * The part of an inference endpoint a PATCH may change besides `name`: its
+ * replica range (both bounds together), and `enabled` (`false` scales a
+ * deployed endpoint to no replicas and keeps it; `true` scales a disabled
+ * one back up).
+ */
+export interface EndpointInferenceReplicas {
+  min_replicas?: number;
+  max_replicas?: number;
+  enabled?: boolean;
+}
+
+/**
+ * A Fireworks deployment shape a tuned model can be deployed on
+ * (`GET /v1/endpoints/{id}/inference-shapes`); its `name` is an inference
+ * spec's `instance_type`.
+ */
+export interface InferenceShape {
+  name: string;
+  display_name: string;
+  accelerator_type: string | null;
+  accelerator_count: number | null;
+  precision: string | null;
+}
+
 export interface Endpoint {
   id: Uuid;
   org_id: Uuid;
@@ -69,7 +178,9 @@ export interface Endpoint {
    * The training provider an endpoint on a provider's host trains on; null
    * otherwise.
    */
-  training_provider?: "fireworks" | "tinker" | null;
+  training_provider?: RecipeTrainingProvider | null;
+  /** A `kind: inference` endpoint's deployment; null for other kinds. */
+  inference?: EndpointInference | null;
   created_by_member_id: Uuid;
   created_at: IsoDate;
   updated_at: IsoDate;
@@ -102,10 +213,24 @@ export interface EndpointCreateParams {
   environment?: string | null;
   verify_path?: string | null;
   authorized_application_id?: Uuid | null;
+  /**
+   * What a `kind: inference` endpoint deploys. Its `host` is the backend's
+   * API host and its `headers` the backend key's one credential reference
+   * (Baseten: `Authorization: Api-Key ${NAME}`). The create answers 202 with
+   * the endpoint `deploying`.
+   */
+  inference?: EndpointInferenceSpec | null;
 }
 
-/** `PATCH /v1/endpoints/{id}`; a change to the host or headers re-verifies. */
-export type EndpointUpdateParams = Partial<EndpointCreateParams> & {
+/**
+ * `PATCH /v1/endpoints/{id}`; a change to the host or headers re-verifies.
+ * Only `name` and `inference` may change on a `kind: inference` endpoint.
+ */
+export type EndpointUpdateParams = Partial<
+  Omit<EndpointCreateParams, "inference">
+> & {
   /** Send `{}` to re-run tool discovery on a `kind: mcp` endpoint as the calling member. */
   mcp_check?: Record<string, never> | null;
+  /** A `kind: inference` endpoint's new replica range, or `enabled`. */
+  inference?: EndpointInferenceReplicas | null;
 };

@@ -611,6 +611,82 @@ describe("strict decoding on", () => {
     expect(out).toEqual(records);
   });
 
+  it("models a Baseten training key", async () => {
+    const records = [
+      { id: "e1", kind: "training", training_provider: "baseten" },
+    ];
+    const endpoints = new EndpointsApi(client(page(records), true));
+    const out: unknown[] = [];
+    for await (const e of endpoints.list()) out.push(e);
+    expect(out).toEqual(records);
+  });
+
+  describe("an inference endpoint", () => {
+    const inferenceEndpoint = (status: string) => ({
+      id: "e1",
+      kind: "inference",
+      name: "prompt-router-tuned",
+      host: "model-abc123.api.baseten.co",
+      training_provider: null,
+      inference: {
+        backend: "baseten",
+        training_task_id: "01a232ce-ecfd-7686-a105-bdc2b67d9862",
+        checkpoint: "bt://loops:qzkmg8q/sampler_weights/final",
+        base_model: "zai-org/GLM-5.3-Flash",
+        instance_type: "RTX-PRO-6000:8",
+        min_replicas: 0,
+        max_replicas: 1,
+        hf_secret_name: null,
+        hf_endpoint_id: "44444444-4444-4444-4444-444444444444",
+        deploy_id: "33333333-3333-3333-3333-333333333333",
+        status,
+        failure_reason: null,
+        base_url:
+          "https://model-abc123.api.baseten.co/environments/production/sync/v1",
+        model: "abc123",
+        backend_ref: { model_id: "abc123", deployment_id: "dep1" },
+        requested_at: "2026-12-01T00:00:00Z",
+        updated_at: "2026-12-01T00:05:00Z",
+      },
+    });
+
+    it("reads its deployment", async () => {
+      const endpoints = new EndpointsApi(
+        client(inferenceEndpoint("active"), true),
+      );
+      const endpoint = await endpoints.get("e1");
+      expect(endpoint.kind).toBe("inference");
+      expect(endpoint.inference?.backend).toBe("baseten");
+      expect(endpoint.inference?.status).toBe("active");
+      expect(endpoint.inference?.model).toBe("abc123");
+      expect(endpoint.inference?.backend_ref.model_id).toBe("abc123");
+    });
+
+    it("passes a status this SDK predates through as sent", async () => {
+      const endpoints = new EndpointsApi(
+        client(inferenceEndpoint("draining"), true),
+      );
+      const endpoint = await endpoints.get("e1");
+      expect(endpoint.inference?.status).toBe("draining");
+    });
+
+    it("models a Fireworks key's deployment shapes", async () => {
+      const shapes = [
+        {
+          name: "accounts/fireworks/deploymentShapes/rft-qwen3-8b",
+          display_name: "Qwen3 8B LoRA",
+          accelerator_type: "NVIDIA_H100_80GB",
+          accelerator_count: 1,
+          precision: "BF16",
+        },
+      ];
+      const endpoints = new EndpointsApi(client(shapes, true));
+      await expect(
+        endpoints.inferenceShapes("e1", "accounts/acme/models/tuned"),
+      ).resolves.toEqual(shapes);
+    });
+  });
+
   it("models connection integrations, the org's live subscription, endpoint and discovery fields, and a member's own connection", async () => {
     const strictGet = <T>(schema: string, body: unknown) =>
       client(body, true).request<T>({ method: "GET", path: "/v1/x", schema });
