@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.63.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.62.0...v0.63.0) (2026-12-02)
+
+
+### Features
+
+* **types:** model inference endpoints and Baseten as a training provider ([#684](https://github.com/introspection-org/introspection-js-sdk/issues/684)) ([ed24191](https://github.com/introspection-org/introspection-js-sdk/commit/ed24191c5dc7f45d039d9734c6bb36a2aedeba31))
+
 ## [0.62.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.61.0...v0.62.0) (2026-11-30)
 
 
