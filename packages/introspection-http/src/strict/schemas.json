@@ -583,6 +583,7 @@
         "headers": {},
         "host": {},
         "id": {},
+        "inference": { "$ref": "#/$defs/EndpointInference" },
         "kind": {},
         "last_verified_at": {},
         "mcp_check": { "$ref": "#/$defs/EndpointMcpCheck" },
@@ -595,6 +596,29 @@
         "training_provider": {},
         "updated_at": {},
         "verify_path": {}
+      },
+      "additionalProperties": false
+    },
+    "EndpointInference": {
+      "type": "object",
+      "properties": {
+        "backend": {},
+        "backend_ref": {},
+        "base_model": {},
+        "base_url": {},
+        "checkpoint": {},
+        "deploy_id": {},
+        "failure_reason": {},
+        "hf_endpoint_id": {},
+        "hf_secret_name": {},
+        "instance_type": {},
+        "max_replicas": {},
+        "min_replicas": {},
+        "model": {},
+        "requested_at": {},
+        "status": {},
+        "training_task_id": {},
+        "updated_at": {}
       },
       "additionalProperties": false
     },
@@ -991,6 +1015,17 @@
         "trigger": {},
         "updated_at": {},
         "warnings": { "type": "array" }
+      },
+      "additionalProperties": false
+    },
+    "InferenceShape": {
+      "type": "object",
+      "properties": {
+        "accelerator_count": {},
+        "accelerator_type": {},
+        "display_name": {},
+        "name": {},
+        "precision": {}
       },
       "additionalProperties": false
     },
@@ -3301,6 +3336,10 @@
       "$ref": "#/$defs/GithubInstallationRepositories"
     },
     "Image": { "$ref": "#/$defs/Image" },
+    "InferenceShape[]": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/InferenceShape" }
+    },
     "Integration": { "$ref": "#/$defs/Integration" },
     "IntegrationAccessToken": { "$ref": "#/$defs/IntegrationAccessToken" },
     "Issue": { "$ref": "#/$defs/Issue" },

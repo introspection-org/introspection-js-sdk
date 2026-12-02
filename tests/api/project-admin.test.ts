@@ -265,6 +265,94 @@ describe("endpoints", () => {
   });
 });
 
+describe("inference endpoints", () => {
+  const SPEC = {
+    backend: "baseten",
+    checkpoint: "bt://loops:qzkmg8q/sampler_weights/final",
+    base_model: "zai-org/GLM-5.3-Flash",
+    instance_type: "RTX-PRO-6000:8",
+    min_replicas: 0,
+    max_replicas: 1,
+    hf_endpoint_id: KEY_ID,
+  } as const;
+
+  it("creates one with its deployment and reads the 202 deploying", async () => {
+    const { sent, fetch } = fakeControlPlane(() =>
+      json(
+        { id: ROW_ID, kind: "inference", inference: { status: "deploying" } },
+        202,
+      ),
+    );
+
+    const endpoint = await openClient(fetch).endpoints.create(
+      {
+        name: "prompt-router-tuned",
+        host: "api.baseten.co",
+        kind: "inference",
+        headers: { Authorization: "Api-Key ${BASETEN_API_KEY}" },
+        inference: SPEC,
+      },
+      "sdk-tests",
+    );
+
+    expect(endpoint.inference?.status).toBe("deploying");
+    expect(calls(sent)).toEqual([
+      [
+        "POST",
+        `${CP}/v1/endpoints?project=sdk-tests`,
+        {
+          name: "prompt-router-tuned",
+          host: "api.baseten.co",
+          kind: "inference",
+          headers: { Authorization: "Api-Key ${BASETEN_API_KEY}" },
+          inference: SPEC,
+        },
+      ],
+    ]);
+  });
+
+  it("disables one with only enabled, rescales it, lists its shapes and deletes it on a 202", async () => {
+    const { sent, fetch } = fakeControlPlane((call) =>
+      call.method === "DELETE"
+        ? new Response(null, { status: 202 })
+        : call.url.includes("inference-shapes")
+          ? json([])
+          : json({ id: ROW_ID }),
+    );
+    const endpoints = openClient(fetch).endpoints;
+
+    await endpoints.update(ROW_ID, { inference: { enabled: false } });
+    await endpoints.update(ROW_ID, {
+      inference: { min_replicas: 1, max_replicas: 2 },
+    });
+    await endpoints.inferenceShapes(
+      ROW_ID,
+      "accounts/acme/models/tuned",
+      "sdk-tests",
+    );
+    await expect(endpoints.delete(ROW_ID)).resolves.toBeUndefined();
+
+    expect(calls(sent)).toEqual([
+      [
+        "PATCH",
+        `${CP}/v1/endpoints/${ROW_ID}`,
+        { inference: { enabled: false } },
+      ],
+      [
+        "PATCH",
+        `${CP}/v1/endpoints/${ROW_ID}`,
+        { inference: { min_replicas: 1, max_replicas: 2 } },
+      ],
+      [
+        "GET",
+        `${CP}/v1/endpoints/${ROW_ID}/inference-shapes?project=sdk-tests&model=accounts%2Facme%2Fmodels%2Ftuned`,
+        undefined,
+      ],
+      ["DELETE", `${CP}/v1/endpoints/${ROW_ID}`, undefined],
+    ]);
+  });
+});
+
 describe("recipes, runtimes and repositories", () => {
   it("a recipe is pinned, described and deleted", async () => {
     const { sent, fetch } = fakeControlPlane((call) =>
