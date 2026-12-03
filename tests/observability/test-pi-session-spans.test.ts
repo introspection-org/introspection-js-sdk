@@ -11,6 +11,7 @@ import { foldSpans } from "@introspection-sdk/http";
 import {
   messagesToInputMessages,
   piSessionToSpans,
+  SENT_SYSTEM_PROMPT_ENTRY,
 } from "@introspection-sdk/introspection-pi";
 
 const usage = {
@@ -156,6 +157,54 @@ describe("pi-session-spans", () => {
 
     const times = list.data.map((span) => Date.parse(span.start_time));
     expect(times[1]).toBeGreaterThan(times[0]);
+  });
+
+  it("shows the system prompt an extension sent, not the one the transcript keeps", () => {
+    const system = {
+      role: "system",
+      content: "You are a coding assistant running inside pi.",
+      tools: [],
+      timestamp: 500,
+    };
+    const sent = (text: string) =>
+      JSON.stringify({
+        type: "custom",
+        customType: SENT_SYSTEM_PROMPT_ENTRY,
+        data: { text },
+      });
+    const message = (value: object) =>
+      JSON.stringify({ type: "message", message: value });
+    const spans = piSessionToSpans(
+      [
+        JSON.stringify({ type: "session", id: "s1" }),
+        message(system),
+        message(user),
+        message(call),
+        sent("You triage support tickets."),
+        message(result),
+        message(answer),
+        sent("You review support replies."),
+        message({ ...answer, timestamp: 5000 }),
+      ].join("\n"),
+      "conv-1",
+    ).data;
+
+    // A call before any entry has Pi's prompt; each later call has the
+    // latest prompt sent.
+    expect(
+      spans
+        .filter((span) => span.name?.startsWith("chat"))
+        .map((span) => span.attributes.gen_ai?.system_instructions),
+    ).toEqual([
+      [
+        {
+          type: "text",
+          content: "You are a coding assistant running inside pi.",
+        },
+      ],
+      [{ type: "text", content: "You triage support tickets." }],
+      [{ type: "text", content: "You review support replies." }],
+    ]);
   });
 
   it("renders the context a compaction left, not the history it replaced", () => {
