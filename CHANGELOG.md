@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.63.1](https://github.com/introspection-org/introspection-js-sdk/compare/v0.63.0...v0.63.1) (2026-12-05)
+
+
+### Bug Fixes
+
+* **introspection-pi:** show the system prompt an extension sent in session spans ([#686](https://github.com/introspection-org/introspection-js-sdk/issues/686)) ([940e4a4](https://github.com/introspection-org/introspection-js-sdk/commit/940e4a4a3b82197acecabff2ff63f6dc0c260cf6))
+* **walk:** expect the template-starter seed ([#687](https://github.com/introspection-org/introspection-js-sdk/issues/687)) ([821079b](https://github.com/introspection-org/introspection-js-sdk/commit/821079bf335ec8293b6ac7a5b7a2c2267819c572))
+
 ## [0.63.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.62.0...v0.63.0) (2026-12-02)
 
 
