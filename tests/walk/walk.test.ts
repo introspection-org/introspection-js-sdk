@@ -610,7 +610,7 @@ walk("SDK end-to-end walk", { concurrent: false }, () => {
             "provider": "introspection",
             "provisioning_status": "pending",
             "pushed_at": null,
-            "seed_template": "pi-agent",
+            "seed_template": "template-starter",
             "slug": "hello-mcp-[run]",
             "url": "[url]",
           }
