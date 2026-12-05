@@ -26,6 +26,18 @@ import {
 import { renderCompactionSummary } from "./convert.js";
 
 /**
+ * `customType` of the session entry an extension appends when it sends the
+ * model a system prompt other than the one the transcript records.
+ *
+ * A `before_agent_start` handler that returns `systemPrompt` replaces the
+ * prompt of the requests that follow, but Pi keeps its own structured system
+ * messages in the transcript, so the session alone reads as if the model got
+ * Pi's prompt. The entry's `data.text` is the prompt actually sent; the chat
+ * spans after it carry that text as their system instructions.
+ */
+export const SENT_SYSTEM_PROMPT_ENTRY = "sent_system_prompt";
+
+/**
  * One `chat` span per model call and one `execute_tool` span per result.
  *
  * Throws when `content` has no session header: any other JSON lines, such as
@@ -69,6 +81,9 @@ export function piSessionToSpans(
   const messageIndex = new Map<string, number>();
   const compactionSummaries: string[] = [];
   const toolCalls = new Map<string, ToolCall>();
+  // The prompt an extension sent in place of the transcript's, from the
+  // latest `sent_system_prompt` entry.
+  let sentSystemPrompt: string | undefined;
   let isSession = false;
 
   for (const line of content.split("\n")) {
@@ -84,6 +99,14 @@ export function piSessionToSpans(
       messageIndex.set(entry.id, messages.length);
     }
 
+    if (
+      entry.type === "custom" &&
+      entry.customType === SENT_SYSTEM_PROMPT_ENTRY
+    ) {
+      const text = (entry.data as { text?: unknown } | undefined)?.text;
+      sentSystemPrompt = typeof text === "string" && text ? text : undefined;
+      continue;
+    }
     if (entry.type === "compaction" && typeof entry.summary === "string") {
       // What Pi rebuilds: the compaction's own system message, its summary,
       // then the messages it kept, in place of the history it replaced.
@@ -135,7 +158,10 @@ export function piSessionToSpans(
       span(`chat ${message.model}`, message, {
         ...chatRequestAttributes(
           { provider: message.provider, id: message.model },
-          { messages: context },
+          {
+            messages: context,
+            ...(sentSystemPrompt ? { systemPrompt: sentSystemPrompt } : {}),
+          },
           meta,
           { compactionSummaries },
         ),
