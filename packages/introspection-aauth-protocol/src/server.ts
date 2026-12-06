@@ -16,6 +16,7 @@ import {
 } from "./algorithms.js";
 import { AAuthError, problem, Unauthorized } from "./errors.js";
 import type { Signer } from "./signer.js";
+import { trimIdentifier } from "./tokens.js";
 
 /** The components the signature labelled `label` covers, as its `Signature-Input` lists them. */
 function coveredComponents(headers: Headers, label: string): string[] {
@@ -118,17 +119,29 @@ export async function answer(
  * AAuth errors as problem responses.
  */
 export abstract class AAuthServer {
+  readonly issuer: string;
+  /** Where its routes live under the issuer, e.g. `/ps`; empty for the root. */
+  protected readonly base: string;
+  private readonly naming: { name?: string; description?: string };
+
   protected constructor(
-    readonly issuer: string,
-    /** Where its routes live under the issuer, e.g. `/ps`; empty for the root. */
-    protected readonly base: string,
+    /** Its issuer, base path and display name, as configured; trimmed here. */
+    options: {
+      issuer: string;
+      basePath?: string;
+      name?: string;
+      description?: string;
+    },
     protected readonly signer: Signer,
     /** The well-known document its metadata is served as. */
     private readonly dwk: string,
-    private readonly naming: { name?: string; description?: string },
     /** The algorithms it accepts on tokens and on request signatures. */
     protected readonly accepted: Accepted = ACCEPTED_EVERYWHERE,
-  ) {}
+  ) {
+    this.issuer = trimIdentifier(options.issuer);
+    this.base = trimIdentifier(options.basePath ?? "");
+    this.naming = options;
+  }
 
   abstract metadata(): Record<string, unknown>;
 

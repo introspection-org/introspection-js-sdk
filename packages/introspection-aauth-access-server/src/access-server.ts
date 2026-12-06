@@ -65,14 +65,7 @@ export class AccessServer extends AAuthServer {
     signer: Signer,
     accepted: Accepted,
   ) {
-    super(
-      trimIdentifier(options.issuer),
-      trimIdentifier(options.basePath ?? ""),
-      signer,
-      DWK,
-      options,
-      accepted,
-    );
+    super(options, signer, DWK, accepted);
     this.fetch = httpsOnly(
       options.fetch ?? ((input, init) => fetch(input, init)),
     );
