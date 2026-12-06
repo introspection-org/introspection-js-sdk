@@ -342,9 +342,6 @@ importers:
       '@aauth/resource':
         specifier: ^3.1.0
         version: 3.1.0
-      '@hellocoop/httpsig':
-        specifier: ^2.7.1
-        version: 2.7.1
       '@introspection-sdk/aauth-protocol':
         specifier: workspace:*
         version: link:../introspection-aauth-protocol

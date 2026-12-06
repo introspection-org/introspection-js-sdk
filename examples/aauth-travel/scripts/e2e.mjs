@@ -14,12 +14,18 @@
 // code from the app's log, where Acme prints its email when RESEND_API_KEY is
 // unset.
 //
+// E2E_SIGNING_ALG=ML-DSA-65 (Node.js 24.7 or later) gives the booking provider
+// and Acme's Person Server ML-DSA-65 signing keys, each with its Ed25519 key
+// published beside it, and the agent an ML-DSA-65 session key, which needs an
+// @hellocoop/httpsig that implements ML-DSA (the agent library signs with it).
+// E2E_SESSION_ALG sets the session key alone.
+//
 // With E2E_SERVER_LOG set it uses an app you started instead, at the parties'
 // URLs in the environment. With PERSON_SERVER=hosted it plays the agent
 // against Introspection's hosted Person Server (HOSTED_PERSON_SERVER_URL,
 // tenant E2E_TENANT), which must trust the provider.
 import { spawn, spawnSync } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, generateKeyPairSync } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
@@ -37,6 +43,30 @@ const AP_PORT = Number(process.env.E2E_AP_PORT ?? 3499);
 const TUNNELS = process.env.E2E_TUNNEL ?? "portless";
 const PORTLESS = "portless@0.15.11";
 const PORTLESS_CA = join(homedir(), ".portless", "ca.pem");
+const SIGNING_ALG = process.env.E2E_SIGNING_ALG ?? "Ed25519";
+const SESSION_ALG = process.env.E2E_SESSION_ALG ?? SIGNING_ALG;
+for (const alg of [SIGNING_ALG, SESSION_ALG])
+  if (alg !== "Ed25519" && alg !== "ML-DSA-65") {
+    console.error(
+      `E2E_SIGNING_ALG and E2E_SESSION_ALG are Ed25519 or ML-DSA-65, not ${alg}`,
+    );
+    process.exit(1);
+  }
+
+/** A PKCS#8 PEM of a new `type` key. */
+const pem = (type) =>
+  generateKeyPairSync(type).privateKey.export({ type: "pkcs8", format: "pem" });
+
+/** The app's signing keys for SIGNING_ALG: none for Ed25519, as before. */
+const signingKeys = () =>
+  SIGNING_ALG === "ML-DSA-65"
+    ? {
+        BOOKING_SIGNING_KEY: pem("ml-dsa-65"),
+        BOOKING_ADDITIONAL_SIGNING_KEY: pem("ed25519"),
+        ACME_PS_SIGNING_KEY: pem("ml-dsa-65"),
+        ACME_PS_ADDITIONAL_SIGNING_KEY: pem("ed25519"),
+      }
+    : {};
 
 // Node reads NODE_EXTRA_CA_CERTS only at startup, so the run starts over once
 // with portless's CA trusted; the app it spawns inherits it.
@@ -152,6 +182,7 @@ if (!process.env.E2E_SERVER_LOG) {
         APP_URL: `http://localhost:${APP_PORT}`,
         PERSON_SERVER: "acme",
         TRUSTED_AGENT_PROVIDERS: provider,
+        ...signingKeys(),
       },
       stdio: ["ignore", "pipe", "pipe"],
     },
@@ -160,7 +191,9 @@ if (!process.env.E2E_SERVER_LOG) {
   const append = (chunk) => writeFileSync(log, chunk, { flag: "a" });
   app.stdout.on("data", append);
   app.stderr.on("data", append);
-  console.log(`booking ${booking}\nacme    ${acme}\nagents  ${provider}\n`);
+  console.log(
+    `booking ${booking}\nacme    ${acme}\nagents  ${provider}\nkeys    ${SIGNING_ALG} (agent session ${SESSION_ALG})\n`,
+  );
   await reachable(`http://localhost:${APP_PORT}/`);
   await reachable(`${booking}/.well-known/aauth-resource.json`);
   await reachable(`${acme}/.well-known/aauth-person.json`);
@@ -225,9 +258,12 @@ await new Promise((resolve) => ap.listen(AP_PORT, resolve));
 
 /** An agent: a fresh session key and an agent token binding it. */
 async function newAgent() {
-  const keys = await generateKeyPair("Ed25519", { extractable: true });
-  const publicJwk = { ...(await exportJWK(keys.publicKey)), alg: "Ed25519" };
-  const signingKey = { ...(await exportJWK(keys.privateKey)), alg: "Ed25519" };
+  const keys = await generateKeyPair(SESSION_ALG, { extractable: true });
+  const publicJwk = { ...(await exportJWK(keys.publicKey)), alg: SESSION_ALG };
+  const signingKey = {
+    ...(await exportJWK(keys.privateKey)),
+    alg: SESSION_ALG,
+  };
   const iat = Math.floor(Date.now() / 1000);
   const jwt = await new SignJWT({
     iss: AP,

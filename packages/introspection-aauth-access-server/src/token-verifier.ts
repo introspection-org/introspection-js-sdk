@@ -9,7 +9,6 @@ import {
   AAuthTokenError,
   type VerifiedToken,
   discoverJwks,
-  verifyToken,
 } from "@aauth/resource";
 import {
   type FetchLike,
@@ -18,6 +17,7 @@ import {
   MAX_TOKEN_LIFETIME,
   tokenProblem,
   trimIdentifier,
+  verifyAAuthToken,
 } from "@introspection-sdk/aauth-protocol";
 import {
   type JWTPayload,
@@ -63,6 +63,8 @@ export class TokenVerifier {
     private readonly agentProviders: readonly string[],
     private readonly fetch: FetchLike,
     private readonly now: () => number,
+    /** The JWS algorithms a token it verifies may be signed with. */
+    private readonly algorithms: readonly string[],
   ) {}
 
   /** #resource-token-verification, at an Access Server: `ps` is the signer. */
@@ -87,7 +89,7 @@ export class TokenVerifier {
       ({ payload: rt } = await jwtVerify(token, createLocalJWKSet(keys), {
         typ: "aa-resource+jwt",
         issuer: String(claims.iss),
-        algorithms: ["Ed25519", "ES256"],
+        algorithms: [...this.algorithms],
         currentDate: new Date(this.now() * 1000),
       }));
     } catch (err) {
@@ -123,8 +125,9 @@ export class TokenVerifier {
       throw new InvalidRequest(
         `agent_token: ${provider} is not an agent provider this Access Server trusts`,
       );
-    const agent = await verifyToken({
+    const agent = await verifyAAuthToken({
       jwt: token,
+      algorithms: this.algorithms,
       httpSignatureThumbprint: String(rt.agent_jkt),
       resource: this.issuer,
       accept: ["agent"],
@@ -178,8 +181,9 @@ export class TokenVerifier {
         "presented",
         "issued by neither the Person Server that sent it nor this Access Server",
       );
-    const presented = await verifyToken({
+    const presented = await verifyAAuthToken({
       jwt: token,
+      algorithms: this.algorithms,
       httpSignatureThumbprint: String(rt.agent_jkt),
       resource: String(rt.iss),
       accept: [kind],

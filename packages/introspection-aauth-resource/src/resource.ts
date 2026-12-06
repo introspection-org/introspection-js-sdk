@@ -16,44 +16,48 @@ import {
   publishProposal,
   serveR3Document,
   verifyProposalParameters,
-  verifyToken,
 } from "@aauth/resource";
 import {
-  type CryptoKey,
   type JWK,
   type JWTPayload,
-  SignJWT,
   createLocalJWKSet,
   decodeJwt,
-  exportJWK,
-  generateKeyPair,
-  importPKCS8,
   jwtVerify,
 } from "jose";
 
 import {
   AAuthError,
+  accepting,
+  type AlgorithmOptions,
   type Budget,
   type FetchLike,
   httpsOnly,
   InvalidRequest,
+  loadSigner,
   MAX_TOKEN_LIFETIME,
   parseBudget,
   problem,
   sameScale,
+  type SigningKeyOptions,
   Unauthorized,
   tokenProblem,
   trimIdentifier,
+  verifyAAuthToken,
   verifySignature as verifyAddressed,
 } from "@introspection-sdk/aauth-protocol";
-
-/** RFC 9864's fully-specified identifier; the polymorphic `EdDSA` is not used. */
-const ALG = "Ed25519";
 
 /** draft-hardt-aauth-budgets: an amount in a unit's smallest denomination. */
 export type { Budget };
 
-export interface AAuthResourceOptions {
+/**
+ * Its signing key comes from `SigningKeyOptions`: `signingKey`, a PKCS#8 PEM
+ * (Ed25519 by default, ML-DSA-65 optional) to keep the key
+ * across restarts, a fresh `signingAlgorithm` key otherwise; `kid`, default
+ * `{hostname}-1`; and `additionalSigningKeys`. What it accepts comes from
+ * `AlgorithmOptions`.
+ */
+export interface AAuthResourceOptions
+  extends SigningKeyOptions, AlgorithmOptions {
   /** This resource's identifier: `https://host`, the origin agents call. */
   issuer: string;
   name: string;
@@ -79,11 +83,8 @@ export interface AAuthResourceOptions {
    * which would skip the AS's policy. Unset, each Person Server issues them.
    */
   accessServer?: string;
-  /** A PKCS#8 PEM to keep the key across restarts; a fresh key otherwise. */
   /** For fetching the keys of the tokens it verifies; global fetch by default. Only `https`, never redirected. */
   fetch?: FetchLike;
-  signingKey?: string;
-  kid?: string;
   /** Where proposals live until their Person Server reads them; in memory by default. */
   r3Store?: R3Store;
   /** Called as each call is put to a Person Server, e.g. to log or narrate it. */
@@ -213,14 +214,18 @@ interface SignedRequest {
 }
 
 // #region verify-signature
-/** Verify the RFC 9421 signature on a request as addressed to `url`; a body must be covered by `content-digest`. */
+/**
+ * Verify the RFC 9421 signature on a request as addressed to `url`, made with
+ * one of the `accepted` algorithms; a body must be covered by `content-digest`.
+ */
 async function verifySignature(
   request: Request,
   body: string | undefined,
   url: string,
+  accepted: readonly string[],
 ): Promise<SignedRequest> {
   const { host, pathname } = new URL(url);
-  const result = await verifyAddressed(request, body, host, pathname);
+  const result = await verifyAddressed(request, body, host, pathname, accepted);
   return {
     keyType: result.keyType,
     thumbprint: result.thumbprint,
@@ -238,20 +243,17 @@ export async function createAAuthResource(
     throw new Error("issuer must be an https origin");
   const vocabulary = options.vocabulary ?? `${issuer}/r3/vocabulary`;
   const r3 = options.r3Store ?? new MemoryR3Store();
-  const kid = options.kid ?? `${new URL(issuer).hostname}-1`;
-  const privateKey: CryptoKey = options.signingKey
-    ? await importPKCS8(options.signingKey, ALG, { extractable: true })
-    : (await generateKeyPair(ALG, { extractable: true })).privateKey;
-  const publicJwk: JWK = { ...(await exportJWK(privateKey)), kid, alg: ALG };
-  delete publicJwk.d;
-  const keys = { keys: [{ ...publicJwk, use: "sig" }] };
+  const signer = await loadSigner({
+    ...options,
+    kid: options.kid ?? `${new URL(issuer).hostname}-1`,
+  });
+  const { kid } = signer;
+  const keys: { keys: JWK[] } = signer.jwks;
+  const accepted = await accepting(options);
   const signWithHeader = (
     claims: Record<string, unknown>,
     header: Record<string, unknown>,
-  ) =>
-    new SignJWT(claims)
-      .setProtectedHeader({ ...header, alg: ALG, kid } as { alg: string })
-      .sign(privateKey);
+  ) => signer.sign(claims, String(header.typ ?? "JWT"), header);
   const accessServer =
     options.accessServer === undefined
       ? undefined
@@ -288,8 +290,9 @@ export async function createAAuthResource(
         "invalid_jwt",
         `${String(claims.iss)} is not trusted here`,
       );
-    const token = await verifyToken({
+    const token = await verifyAAuthToken({
       jwt: signed.jwt,
+      algorithms: accepted.jwt,
       httpSignatureThumbprint: signed.thumbprint,
       resource: issuer,
       accept,
@@ -404,6 +407,7 @@ export async function createAAuthResource(
       request,
       body,
       url ?? `${issuer}${new URL(request.url).pathname}`,
+      accepted.http,
     );
     const token = await verifyPresented(signed, ["agent", "person", "auth"]);
     if (token.type === "agent")
@@ -544,6 +548,7 @@ export async function createAAuthResource(
       request,
       undefined,
       `${issuer}/r3/${key}`,
+      accepted.http,
     );
     const served = await serveR3Document({
       store: r3,
@@ -567,6 +572,8 @@ export async function createAAuthResource(
     r3_vocabularies: [vocabulary],
     ...(options.budgetUnits ? { budget_units: options.budgetUnits } : {}),
     additional_signature_components: ["content-type", "content-digest"],
+    // The algorithms its verifier accepts (draft -11 #metadata-documents).
+    accept_signature_algs: accepted.http,
   });
 
   return {
@@ -580,7 +587,7 @@ export async function createAAuthResource(
         return (
           await jwtVerify(token, createLocalJWKSet(keys), {
             issuer,
-            algorithms: [ALG],
+            algorithms: signer.algorithms,
           })
         ).payload;
       } catch {

@@ -158,6 +158,10 @@ export function personServer(): Promise<PersonServer> {
       "Speaks for Acme's people. A manager approves each trip as a mission; bookings within it need no one.",
     trustedAgentProviders: (issuer) => agentProviders().includes(issuer),
     signingKey: process.env.ACME_PS_SIGNING_KEY,
+    // With an ML-DSA-65 signing key, an Ed25519 one published beside it (scripts/dev.sh).
+    ...(process.env.ACME_PS_ADDITIONAL_SIGNING_KEY
+      ? { additionalSigningKeys: [process.env.ACME_PS_ADDITIONAL_SIGNING_KEY] }
+      : {}),
     subjectSecret: process.env.ACME_PS_SUBJECT_SECRET,
     store: state.store,
     // Every Acme person is in the acme tenant, whether or not the agent names it.

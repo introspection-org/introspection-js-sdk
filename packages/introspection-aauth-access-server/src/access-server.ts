@@ -13,6 +13,8 @@ import { randomUUID } from "node:crypto";
 import {
   type AAuthLogger,
   AAuthServer,
+  type Accepted,
+  accepting,
   type Budget,
   Denied,
   Expired,
@@ -61,14 +63,9 @@ export class AccessServer extends AAuthServer {
   private constructor(
     private readonly options: AccessServerOptions,
     signer: Signer,
+    accepted: Accepted,
   ) {
-    super(
-      trimIdentifier(options.issuer),
-      trimIdentifier(options.basePath ?? ""),
-      signer,
-      DWK,
-      options,
-    );
+    super(options, signer, DWK, accepted);
     this.fetch = httpsOnly(
       options.fetch ?? ((input, init) => fetch(input, init)),
     );
@@ -83,6 +80,7 @@ export class AccessServer extends AAuthServer {
       options.agentProviders.map(trimIdentifier),
       this.fetch,
       this.now,
+      this.accepted.jwt,
     );
     this.logger = options.logger ?? silent;
     const url = (path: string) => `${this.issuer}${this.base}${path}`;
@@ -97,7 +95,8 @@ export class AccessServer extends AAuthServer {
       throw new Error("issuer must be an https origin");
     return new AccessServer(
       options,
-      await loadSigner(options.signingKey, options.kid),
+      await loadSigner(options),
+      await accepting(options),
     );
   }
 
@@ -165,6 +164,7 @@ export class AccessServer extends AAuthServer {
       body,
       new URL(this.issuer).host,
       `${this.base}${path}`,
+      this.accepted.http,
     );
     if (
       signed.keyType !== "jwks_uri" ||

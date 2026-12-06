@@ -1,4 +1,9 @@
-import type { AAuthLogger, FetchLike } from "@introspection-sdk/aauth-protocol";
+import type {
+  AAuthLogger,
+  AlgorithmOptions,
+  FetchLike,
+  SigningKeyOptions,
+} from "@introspection-sdk/aauth-protocol";
 
 import type {
   Agent,
@@ -13,15 +18,20 @@ import type {
 /** The tenant a request that names none is under, unless `defaultTenant` or `requireTenant` says otherwise. */
 export const DEFAULT_TENANT = "default";
 
-export interface PersonServerOptions {
+/**
+ * Signing keys (`signingKey`, `signingAlgorithm`, `additionalSigningKeys`,
+ * `kid`: Ed25519 by default, ML-DSA-65 optional) and the
+ * algorithms it accepts (`jwtAlgorithms`, `httpSignatureAlgorithms`) come
+ * from `SigningKeyOptions` and `AlgorithmOptions`.
+ */
+export interface PersonServerOptions
+  extends SigningKeyOptions, AlgorithmOptions {
   /** This Person Server's identifier: `https://host`, no port or path. */
   issuer: string;
   /** Who it speaks for, and who decides for them. */
   directory: Directory;
   /** Agent providers whose agents may ask (their `iss`). */
   trustedAgentProviders: readonly string[] | ((issuer: string) => boolean);
-  /** PKCS#8 Ed25519 PEM. Unset, a fresh key per process. */
-  signingKey?: string;
   /** Derives each person's directed `sub` per audience. Unset, a fresh secret per process. */
   subjectSecret?: string;
   /** Where state is kept; in memory by default. */

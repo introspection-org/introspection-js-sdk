@@ -9,7 +9,7 @@ import {
   randomUUID as randomId,
 } from "node:crypto";
 
-import { clearMetadataCache } from "@aauth/resource";
+import { clearMetadataCache, verifyToken } from "@aauth/resource";
 import { fetch as signedFetch } from "@hellocoop/httpsig";
 import {
   createPersonServer,
@@ -24,18 +24,27 @@ import {
   type PersonServerOptions,
   type Store,
 } from "@introspection-sdk/aauth-person-server";
+import { loadSigner, type Signer } from "@introspection-sdk/aauth-protocol";
 import {
   type JWK,
   type JWTPayload,
   SignJWT,
   createLocalJWKSet,
   decodeJwt,
+  decodeProtectedHeader,
   exportJWK,
   generateKeyPair,
   importPKCS8,
   jwtVerify,
 } from "jose";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  acceptedHttp,
+  httpSignatures,
+  pem,
+  supported,
+} from "../aauth-protocol/ml-dsa-support.js";
 
 const PS = "https://ps.acme.example";
 const PROVIDER = "https://agents.example";
@@ -113,6 +122,8 @@ async function world(input: string): Promise<Response> {
 class AgentClient {
   token = "";
   session!: Party;
+  /** An ML-DSA-65 session key, signing in place of `session`'s Ed25519 one. */
+  mlDsa?: Signer;
 
   static async create(
     sub = "aauth:travel@agents.example",
@@ -120,22 +131,50 @@ class AgentClient {
   ) {
     const agent = new AgentClient();
     agent.session = await party("session");
-    agent.token = await provider.sign(
+    return agent.bind(sub, claims);
+  }
+
+  /** An agent whose session key is ML-DSA-65. */
+  static async createMlDsa() {
+    const agent = new AgentClient();
+    agent.mlDsa = await loadSigner({ signingAlgorithm: "ML-DSA-65" });
+    agent.session = { publicJwk: agent.mlDsa.jwks.keys[0]! } as Party;
+    return agent.bind("aauth:travel@agents.example", {});
+  }
+
+  /** Its agent token, from the provider, binding its session key. */
+  private async bind(sub: string, claims: JWTPayload) {
+    this.token = await provider.sign(
       {
         iss: PROVIDER,
         dwk: "aauth-agent.json",
         sub,
         ps: PS,
-        cnf: { jwk: agent.session.publicJwk },
+        cnf: { jwk: this.session.publicJwk },
         ...claims,
       },
       "aa-agent+jwt",
     );
-    return agent;
+    return this;
   }
 
   async request(method: string, url: string, body?: Record<string, unknown>) {
     const text = body ? JSON.stringify(body) : undefined;
+    if (this.mlDsa)
+      return new Request(url, {
+        method,
+        headers: await this.mlDsa.signRequest(
+          {
+            url,
+            method,
+            ...(text
+              ? { body: text, headers: { "Content-Type": "application/json" } }
+              : {}),
+          },
+          { type: "jwt", jwt: this.token },
+        ),
+        ...(text ? { body: text } : {}),
+      });
     const { headers } = await signedFetch(url, {
       method,
       ...(text
@@ -261,10 +300,18 @@ describe("@introspection-sdk/aauth-person-server", () => {
       person_token_endpoint: `${PS}/ps/person-token`,
       auth_token_endpoint: `${PS}/ps/token`,
     });
+    expect(metadata.accept_signature_algs).toEqual(await acceptedHttp());
     const jwks = await (
       await ps.handle(new Request(`${PS}/.well-known/jwks.json`))
     ).json();
-    expect(jwks.keys).toHaveLength(1);
+    // By default, as before: one Ed25519 key, and Ed25519 tokens.
+    expect(jwks.keys).toEqual([
+      expect.objectContaining({ kty: "OKP", crv: "Ed25519", alg: "Ed25519" }),
+    ]);
+    const trip = await approvedTrip(await AgentClient.create());
+    expect(decodeProtectedHeader(trip.person_tokens[RESOURCE]!).alg).toBe(
+      "Ed25519",
+    );
   });
 
   it("runs a trip under one mission and its budget", async () => {
@@ -1252,3 +1299,111 @@ describe("@introspection-sdk/aauth-person-server token shape and lifetimes", () 
     expect((await call(agent, "GET", path)).status).toBe(200);
   });
 });
+
+describe.runIf(supported)(
+  "@introspection-sdk/aauth-person-server with ML-DSA-65",
+  () => {
+    /** What a resource fetches to verify this Person Server's tokens: its own routes. */
+    const fromPs = (input: string) => ps.handle(new Request(input));
+
+    it("signs person and auth tokens with an ML-DSA-65 key, publishes its Ed25519 one too, and @aauth/resource verifies them", async () => {
+      ps = await server(undefined, {
+        signingKey: pem("ml-dsa-65"),
+        additionalSigningKeys: [pem("ed25519")],
+      });
+      const metadata = await (
+        await fromPs(`${PS}/.well-known/aauth-person.json`)
+      ).json();
+      expect(metadata.accept_signature_algs).toEqual(await acceptedHttp());
+      expect(ps.jwks().keys.map((k) => [k.kty, k.alg])).toEqual([
+        ["AKP", "ML-DSA-65"],
+        ["OKP", "Ed25519"],
+      ]);
+      const agent = await AgentClient.create();
+      const trip = await approvedTrip(agent);
+      const presented = trip.person_tokens[RESOURCE]!;
+      expect(decodeProtectedHeader(presented)).toMatchObject({
+        alg: "ML-DSA-65",
+        typ: "aa-person+jwt",
+        kid: ps.jwks().keys[0]!.kid,
+      });
+      const jkt = await thumbprint(agent.session.publicJwk);
+      const person = await verifyToken({
+        jwt: presented,
+        httpSignatureThumbprint: jkt,
+        resource: RESOURCE,
+        accept: ["person"],
+        fetch: fromPs,
+      });
+      expect(person).toMatchObject({ type: "person", mission_s256: trip.s256 });
+
+      // The presented ML-DSA-65 person token is this Person Server's own, and the auth token follows it.
+      const issued = await call(agent, "POST", "/ps/token", {
+        resource_token: await resourceToken(agent, presented, 165_000),
+        presented_token: presented,
+      });
+      expect(issued.status).toBe(200);
+      const { auth_token } = (await issued.json()) as { auth_token: string };
+      expect(decodeProtectedHeader(auth_token).alg).toBe("ML-DSA-65");
+      expect(
+        await verifyToken({
+          jwt: auth_token,
+          httpSignatureThumbprint: jkt,
+          resource: RESOURCE,
+          accept: ["auth"],
+          fetch: fromPs,
+        }),
+      ).toMatchObject({ type: "auth", ps: PS, scope: "booking.reserve" });
+    });
+
+    it.runIf(httpSignatures)(
+      "serves an agent whose session key is ML-DSA-65, end to end",
+      async () => {
+        const agent = await AgentClient.createMlDsa();
+        const trip = await approvedTrip(agent);
+        const presented = trip.person_tokens[RESOURCE]!;
+        expect(decodeJwt(presented).cnf).toEqual({
+          jwk: agent.session.publicJwk,
+        });
+        const issued = await call(agent, "POST", "/ps/token", {
+          resource_token: await resourceToken(agent, presented, 165_000),
+          presented_token: presented,
+        });
+        expect(issued.status).toBe(200);
+        const { auth_token } = (await issued.json()) as { auth_token: string };
+        expect(decodeJwt(auth_token).cnf).toEqual({
+          jwk: agent.session.publicJwk,
+        });
+      },
+    );
+
+    it.runIf(httpSignatures)(
+      "refuses ML-DSA-65 where it is configured not to accept it",
+      async () => {
+        ps = await server(undefined, {
+          httpSignatureAlgorithms: ["Ed25519"],
+          jwtAlgorithms: ["Ed25519"],
+        });
+        const refused = await call(
+          await AgentClient.createMlDsa(),
+          "POST",
+          "/ps/mission",
+          {
+            description: "Sydney",
+            resources: [RESOURCE],
+            login_hint: "sam@acme.example",
+          },
+        );
+        expect(refused.status).toBe(401);
+        expect(refused.headers.get("signature-error")).toContain(
+          "unsupported_algorithm",
+        );
+        expect(refused.headers.get("accept-signature-alg")).toBe("Ed25519");
+        const metadata = await (
+          await fromPs(`${PS}/.well-known/aauth-person.json`)
+        ).json();
+        expect(metadata.accept_signature_algs).toEqual(["Ed25519"]);
+      },
+    );
+  },
+);
