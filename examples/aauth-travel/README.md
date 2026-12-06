@@ -41,13 +41,14 @@ The platform's egress and Person Server call the booking provider and the Browse
 ### Options
 
 - `PERSON_SERVER=acme pnpm dev` has Acme run its own Person Server here, built on [`@introspection-sdk/aauth-person-server`](../../packages/introspection-aauth-person-server), instead of Introspection's hosted one.
+- `AAUTH_SIGNING_ALG=ML-DSA-65 pnpm dev` signs the booking provider's and Acme's tokens with post-quantum ML-DSA-65 keys (Node.js 24.7 or later), each publishing its Ed25519 key beside it.
 - `BROWSERBASE_API_KEY=… pnpm dev` searches real flights through Browserbase's hosted MCP instead of the mock.
 
 [HOW-IT-WORKS.md](./HOW-IT-WORKS.md) covers the parties and the flow; [WALKTHROUGH.md](./WALKTHROUGH.md) steps through the code.
 
 ## Without Introspection
 
-`pnpm e2e` checks the AAuth protocol between the booking provider and Acme's Person Server with no backend: a script plays the agent, signing its requests the way the platform's egress would, from a test Agent Provider of its own. No model, recipe or rules run; it is a protocol test, not the demo.
+`pnpm e2e` checks the AAuth protocol between the booking provider and Acme's Person Server with no backend: a script plays the agent, signing its requests the way the platform's egress would, from a test Agent Provider of its own. No model, recipe or rules run; it is a protocol test, not the demo. It names each party at `https://<name>.localhost` through a [portless](https://www.npmjs.com/package/portless) proxy on :443, started once with `sudo npx -y portless@0.15.11 proxy start`; `E2E_TUNNEL=cloudflare pnpm e2e` uses Cloudflare quick tunnels instead. `E2E_SIGNING_ALG=ML-DSA-65 pnpm e2e` runs it with ML-DSA-65 keys, the agent's session key included, which needs an `@hellocoop/httpsig` that implements ML-DSA; `E2E_SESSION_ALG` sets the session key alone.
 
 ## When it doesn't work
 

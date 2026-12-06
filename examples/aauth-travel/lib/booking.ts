@@ -72,6 +72,10 @@ export const bookingResource = () =>
     agentProviders: agentProviders(),
     // Set a PEM to keep the key across restarts; otherwise each process makes its own.
     signingKey: process.env.BOOKING_SIGNING_KEY,
+    // With an ML-DSA-65 signing key, an Ed25519 one published beside it (scripts/dev.sh).
+    ...(process.env.BOOKING_ADDITIONAL_SIGNING_KEY
+      ? { additionalSigningKeys: [process.env.BOOKING_ADDITIONAL_SIGNING_KEY] }
+      : {}),
     kid: "flightsector-booking-1",
     onPropose: ({ ps, parameters, mission_s256 }) =>
       record(

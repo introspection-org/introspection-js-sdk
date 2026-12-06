@@ -208,20 +208,37 @@ say "booking provider: $BOOKING"
 # and kept in .keys/, so a restart keeps them: a Person Server that cached the
 # provider's keys would otherwise reject its tokens until that cache expires.
 # They reach the app in its environment, never on a command line.
+# AAUTH_SIGNING_ALG=ML-DSA-65 signs their tokens with ML-DSA-65 keys instead
+# (Node.js 24.7 or later), each publishing its Ed25519 key beside it, which
+# signs their requests until @hellocoop/httpsig implements ML-DSA.
 mkdir -p .keys
-pem() {
+SIGNING_ALG="${AAUTH_SIGNING_ALG:-$(read_env AAUTH_SIGNING_ALG)}"
+SIGNING_ALG="${SIGNING_ALG:-Ed25519}"
+pem() { # pem <file> [ed25519|ml-dsa-65]
   [ -s ".keys/$1" ] || (umask 077 && node -e '
     const { generateKeyPairSync } = require("node:crypto");
-    process.stdout.write(generateKeyPairSync("ed25519").privateKey.export({ type: "pkcs8", format: "pem" }));
-  ' >".keys/$1")
+    process.stdout.write(generateKeyPairSync(process.argv[1]).privateKey.export({ type: "pkcs8", format: "pem" }));
+  ' "${2:-ed25519}" >".keys/$1") || fail "could not make a ${2:-ed25519} key: ML-DSA-65 needs Node.js 24.7 or later"
   cat ".keys/$1"
 }
 secret() {
   [ -s ".keys/$1" ] || (umask 077 && openssl rand -hex 32 >".keys/$1")
   cat ".keys/$1"
 }
-export BOOKING_SIGNING_KEY="${BOOKING_SIGNING_KEY:-$(pem booking.pem)}"
-export ACME_PS_SIGNING_KEY="${ACME_PS_SIGNING_KEY:-$(pem acme-ps.pem)}"
+case "$SIGNING_ALG" in
+  Ed25519)
+    export BOOKING_SIGNING_KEY="${BOOKING_SIGNING_KEY:-$(pem booking.pem)}"
+    export ACME_PS_SIGNING_KEY="${ACME_PS_SIGNING_KEY:-$(pem acme-ps.pem)}"
+    ;;
+  ML-DSA-65)
+    export BOOKING_SIGNING_KEY="${BOOKING_SIGNING_KEY:-$(pem booking-ml-dsa-65.pem ml-dsa-65)}"
+    export ACME_PS_SIGNING_KEY="${ACME_PS_SIGNING_KEY:-$(pem acme-ps-ml-dsa-65.pem ml-dsa-65)}"
+    export BOOKING_ADDITIONAL_SIGNING_KEY="${BOOKING_ADDITIONAL_SIGNING_KEY:-$(pem booking.pem)}"
+    export ACME_PS_ADDITIONAL_SIGNING_KEY="${ACME_PS_ADDITIONAL_SIGNING_KEY:-$(pem acme-ps.pem)}"
+    say "signing tokens with ML-DSA-65 keys"
+    ;;
+  *) fail "AAUTH_SIGNING_ALG is Ed25519 or ML-DSA-65, not $SIGNING_ALG" ;;
+esac
 export ACME_PS_SUBJECT_SECRET="${ACME_PS_SUBJECT_SECRET:-$(secret acme-ps-subject)}"
 
 # The app runs the workspace's own Person Server, resource and client packages
