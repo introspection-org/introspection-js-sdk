@@ -1,5 +1,4 @@
 import { verifyR3Hash } from "@aauth/resource";
-import { fetch as signedFetch } from "@hellocoop/httpsig";
 import { trace } from "@opentelemetry/api";
 import type { JWTPayload } from "jose";
 
@@ -36,17 +35,10 @@ export async function readProposalSummary(
     { attributes: { "aauth.resource": String(rt.iss) } },
     async (span) => {
       try {
-        const { headers } = await signedFetch(r3_uri, {
-          method: "GET",
-          signingKey: reader.signer.privateJwk as JsonWebKey,
-          signatureKey: {
-            type: "jwks_uri",
-            id: reader.issuer,
-            kid: reader.signer.kid,
-            dwk: reader.dwk,
-          },
-          dryRun: true,
-        });
+        const headers = await reader.signer.signRequest(
+          { url: r3_uri, method: "GET" },
+          { type: "jwks_uri", id: reader.issuer, dwk: reader.dwk },
+        );
         const response = await reader.fetch(r3_uri, { headers });
         const bytes = await response.text();
         if (!response.ok || !(await verifyR3Hash(bytes, r3_s256)))

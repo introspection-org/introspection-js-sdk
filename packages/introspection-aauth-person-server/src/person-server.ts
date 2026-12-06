@@ -17,6 +17,8 @@ import {
   AAuthError,
   AAuthServer,
   type AAuthLogger,
+  type Accepted,
+  accepting,
   AccessDenied,
   authGrant,
   Denied,
@@ -112,6 +114,7 @@ export class PersonServer extends AAuthServer {
   private constructor(
     private readonly options: PersonServerOptions,
     signer: Signer,
+    accepted: Accepted,
   ) {
     super(
       trimIdentifier(options.issuer),
@@ -119,6 +122,7 @@ export class PersonServer extends AAuthServer {
       signer,
       DWK,
       options,
+      accepted,
     );
     this.store = options.store ?? new MemoryStore();
     this.fetch = httpsOnly(
@@ -141,13 +145,14 @@ export class PersonServer extends AAuthServer {
       signer,
       this.fetch,
       this.now,
+      this.accepted.jwt,
     );
     this.logger = options.logger ?? silent;
     this.verifier = new TokenVerifier(
       this.issuer,
       this.base,
       signer,
-      this.trusted,
+      { providers: this.trusted, algorithms: this.accepted },
       this.fetch,
       this.now,
     );
@@ -176,7 +181,11 @@ export class PersonServer extends AAuthServer {
   }
 
   static async create(options: PersonServerOptions): Promise<PersonServer> {
-    return new PersonServer(options, await loadSigner(options.signingKey));
+    return new PersonServer(
+      options,
+      await loadSigner(options),
+      await accepting(options),
+    );
   }
 
   override metadata() {

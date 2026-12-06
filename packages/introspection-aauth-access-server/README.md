@@ -21,7 +21,7 @@ const as = await createAccessServer({
   resources: ["https://works.example"], // closed: verifying fetches their keys
   personServers: ["https://ps.acme.example"], // who may redeem here
   agentProviders: ["https://api.introspection.dev"],
-  signingKey: process.env.AS_SIGNING_KEY, // PKCS#8 Ed25519 PEM; a fresh key otherwise
+  signingKey: process.env.AS_SIGNING_KEY, // PKCS#8 PEM, Ed25519 or ML-DSA-65; a fresh Ed25519 key otherwise
   policy: ({ ps, tenant, scope, budget, summary }) => {
     if (!customers.has(`${tenant}@${ps}`))
       return { decision: "deny", detail: `${tenant} has no account` };
@@ -84,6 +84,10 @@ It answers one of:
 A pending request answers `202` until decided, `403 denied` once refused, `408 expired` once past `pendingTtlSeconds` or the tokens it was asked with, and its auth token once approved, collected once (`collected`; later polls are `410`).
 
 Pass `logger` for its decision records: `access request decided`, with `resource`, `ps`, `tenant` and `decision`, identifiers only. `AccessServer` extends `AAuthServer` from `@introspection-sdk/aauth-protocol`.
+
+## Signing algorithms
+
+Ed25519 by default. Set `signingAlgorithm: "ML-DSA-65"`, or pass an ML-DSA-65 PEM, to sign with a post-quantum key; `additionalSigningKeys`, `jwtAlgorithms` and `httpSignatureAlgorithms` are covered in [Signing algorithms](../introspection-aauth-protocol#signing-algorithms).
 
 ## Not yet
 

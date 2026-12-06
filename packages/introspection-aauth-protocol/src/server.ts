@@ -2,11 +2,18 @@
 import {
   isInnerList,
   parseDictionary,
+  type SignatureAlgorithm,
+  type SignatureErrorCode,
   type VerificationResult,
   verify,
 } from "@hellocoop/httpsig";
 import type { JWK } from "jose";
 
+import {
+  type Accepted,
+  ACCEPTED_EVERYWHERE,
+  DEFAULT_ALGORITHMS,
+} from "./algorithms.js";
 import { AAuthError, problem, Unauthorized } from "./errors.js";
 import type { Signer } from "./signer.js";
 
@@ -27,14 +34,19 @@ function coveredComponents(headers: Headers, label: string): string[] {
  * Verify a request's RFC 9421 signature as it was addressed: `authority` and
  * `path`, whatever routed it here. A body must be covered by `content-digest`
  * and `content-type`, as the profile requires of a request to a Person Server
- * or Access Server (#covered-components).
+ * or Access Server (#covered-components). The key's algorithm must be one of
+ * `accepted` (default `DEFAULT_ALGORITHMS`); a refusal names them in
+ * `Accept-Signature-Alg`.
  */
 export async function verifySignature(
   request: Request,
   body: string | undefined,
   authority: string,
   path: string,
+  accepted: readonly string[] = DEFAULT_ALGORITHMS,
 ): Promise<VerificationResult> {
+  const refuse = (code: SignatureErrorCode, detail: string) =>
+    Unauthorized.signature(code, detail, accepted);
   const signed = await verify(
     {
       method: request.method,
@@ -43,10 +55,13 @@ export async function verifySignature(
       headers: request.headers,
       ...(body ? { body } : {}),
     },
-    { requireContentDigest: true, supportedAlgorithms: ["Ed25519", "ES256"] },
+    {
+      requireContentDigest: true,
+      supportedAlgorithms: [...accepted] as SignatureAlgorithm[],
+    },
   );
   if (!signed.verified)
-    throw Unauthorized.signature(
+    throw refuse(
       signed.signatureError?.error ?? "invalid_signature",
       signed.error ?? "signature does not verify",
     );
@@ -56,7 +71,7 @@ export async function verifySignature(
       !covered.includes("content-type") ||
       !covered.includes("content-digest")
     )
-      throw Unauthorized.signature(
+      throw refuse(
         "invalid_signature",
         "a body is signed with content-type and content-digest",
       );
@@ -111,6 +126,8 @@ export abstract class AAuthServer {
     /** The well-known document its metadata is served as. */
     private readonly dwk: string,
     private readonly naming: { name?: string; description?: string },
+    /** The algorithms it accepts on tokens and on request signatures. */
+    protected readonly accepted: Accepted = ACCEPTED_EVERYWHERE,
   ) {}
 
   abstract metadata(): Record<string, unknown>;
@@ -149,7 +166,11 @@ export abstract class AAuthServer {
     return answer(() => this.route(request, pathname));
   }
 
-  /** What every server's metadata carries: its issuer, name, description and keys. */
+  /**
+   * What every server's metadata carries: its issuer, name, description and
+   * keys, and `accept_signature_algs` (draft -11 #metadata-documents): the
+   * algorithms its verifier accepts, as its `Accept-Signature-Alg` names them.
+   */
   protected commonMetadata() {
     const { name, description } = this.naming;
     return {
@@ -157,6 +178,7 @@ export abstract class AAuthServer {
       ...(name ? { name } : {}),
       ...(description ? { description } : {}),
       jwks_uri: `${this.issuer}/.well-known/jwks.json`,
+      accept_signature_algs: this.accepted.http,
     };
   }
 }

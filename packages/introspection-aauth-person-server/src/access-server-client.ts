@@ -5,7 +5,6 @@
  * polls while it decides (#deferred-responses), and checks the auth token it
  * delivers (#auth-token-delivery). `PersonServer` drives it.
  */
-import { fetch as signedFetch } from "@hellocoop/httpsig";
 import { type Span, trace } from "@opentelemetry/api";
 import {
   APPROVAL_REQUIREMENT,
@@ -74,6 +73,8 @@ export class AccessServerClient {
     private readonly signer: Signer,
     private readonly fetch: FetchLike,
     private readonly now: () => number,
+    /** The JWS algorithms an Access Server's auth token may be signed with. */
+    private readonly algorithms: readonly string[],
   ) {}
 
   /** `{aud}/.well-known/aauth-access.json`, whose `issuer` is the `aud`. */
@@ -146,24 +147,16 @@ export class AccessServerClient {
   /** A request signed with this Person Server's key, `sig=jwks_uri`; unreachable when it cannot be sent. */
   private async send(url: string, body?: string): Promise<Response | Outcome> {
     const method = body === undefined ? "GET" : "POST";
-    const { headers } = await signedFetch(url, {
-      method,
-      ...(body === undefined
-        ? {}
-        : {
-            body,
-            headers: { "Content-Type": "application/json" },
-            contentDigest: "require" as const,
-          }),
-      signingKey: this.signer.privateJwk as JsonWebKey,
-      signatureKey: {
-        type: "jwks_uri",
-        id: this.issuer,
-        kid: this.signer.kid,
-        dwk: "aauth-person.json",
+    const headers = await this.signer.signRequest(
+      {
+        url,
+        method,
+        ...(body === undefined
+          ? {}
+          : { body, headers: { "Content-Type": "application/json" } }),
       },
-      dryRun: true,
-    });
+      { type: "jwks_uri", id: this.issuer, dwk: "aauth-person.json" },
+    );
     try {
       return await this.fetch(url, {
         method,
@@ -193,6 +186,7 @@ export class AccessServerClient {
           ps: this.issuer,
           fetch: this.fetch,
           now: this.now(),
+          algorithms: this.algorithms,
         }),
       );
     }

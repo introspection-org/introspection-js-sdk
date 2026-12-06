@@ -3,8 +3,9 @@
  * the agent token it presents, the token it presented to a resource, and the
  * resource token the resource answered with.
  */
-import { AAuthTokenError, discoverJwks, verifyToken } from "@aauth/resource";
+import { AAuthTokenError, discoverJwks } from "@aauth/resource";
 import {
+  type Accepted,
   type FetchLike,
   InvalidRequest,
   InvalidToken,
@@ -13,6 +14,7 @@ import {
   tokenProblem,
   trimIdentifier,
   Unauthorized,
+  verifyAAuthToken,
   verifySignature,
 } from "@introspection-sdk/aauth-protocol";
 import { type JWTPayload, createLocalJWKSet, decodeJwt, jwtVerify } from "jose";
@@ -28,7 +30,11 @@ export class TokenVerifier {
     /** Where its routes live under the issuer. */
     private readonly base: string,
     private readonly signer: Signer,
-    private readonly trusted: (issuer: string) => boolean,
+    /** What it accepts: agent providers, and algorithms on tokens and request signatures. */
+    private readonly accepts: {
+      providers: (issuer: string) => boolean;
+      algorithms: Accepted;
+    },
     private readonly fetch: FetchLike,
     private readonly now: () => number,
   ) {}
@@ -48,6 +54,7 @@ export class TokenVerifier {
       body,
       new URL(this.issuer).host,
       `${this.base}${path}`,
+      this.accepts.algorithms.http,
     );
     if (signed.keyType !== "jwt" || !signed.jwt)
       throw Unauthorized.signature("unsupported_scheme", "sign with sig=jwt");
@@ -59,13 +66,14 @@ export class TokenVerifier {
       throw Unauthorized.signature("invalid_jwt", "not a JWT");
     }
     const provider = trimIdentifier(String(claims.iss ?? ""));
-    if (!this.trusted(provider))
+    if (!this.accepts.providers(provider))
       throw Unauthorized.signature(
         "invalid_jwt",
         `${provider} is not trusted here`,
       );
-    const token = await verifyToken({
+    const token = await verifyAAuthToken({
       jwt: raw,
+      algorithms: this.accepts.algorithms.jwt,
       httpSignatureThumbprint: signed.thumbprint,
       resource: this.issuer,
       accept: ["agent"],
@@ -103,6 +111,7 @@ export class TokenVerifier {
   presented(token: string): Promise<JWTPayload> {
     return jwtVerify(token, createLocalJWKSet(this.signer.jwks), {
       issuer: this.issuer,
+      algorithms: this.accepts.algorithms.jwt,
       currentDate: new Date(this.now() * 1000),
     })
       .then(({ payload, protectedHeader }) => {
@@ -137,7 +146,7 @@ export class TokenVerifier {
         jwtVerify(token, createLocalJWKSet(jwks), {
           typ: "aa-resource+jwt",
           issuer: resource,
-          algorithms: ["Ed25519", "ES256"],
+          algorithms: this.accepts.algorithms.jwt,
           currentDate: new Date(this.now() * 1000),
         }),
       )

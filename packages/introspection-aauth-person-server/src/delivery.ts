@@ -36,6 +36,8 @@ export interface Delivery {
   ps: string;
   fetch: FetchLike;
   now: number;
+  /** The JWS algorithms the auth token may be signed with. */
+  algorithms: readonly string[];
 }
 
 const isJwks = (body: unknown): body is { keys: JWK[] } =>
@@ -118,7 +120,7 @@ export async function checkDelivered(
     claims = (
       await jwtVerify(token, createLocalJWKSet(keys), {
         typ: "aa-auth+jwt",
-        algorithms: ["Ed25519", "ES256"],
+        algorithms: [...delivery.algorithms],
         currentDate: new Date(delivery.now * 1000),
       })
     ).payload;

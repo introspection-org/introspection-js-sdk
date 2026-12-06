@@ -1,4 +1,5 @@
 import {
+  generateAcceptSignatureAlgHeader,
   generateAcceptSignatureSchemeHeader,
   generateSignatureErrorHeader,
   type SignatureErrorCode,
@@ -89,11 +90,23 @@ export class Unauthorized extends AAuthError {
     super(401, error, detail, headers);
   }
 
-  /** A signature or signing token that fails, with its `Signature-Error` (and, for a scheme, the one to use). */
-  static signature(code: SignatureErrorCode, detail: string): Unauthorized {
+  /**
+   * A signature or signing token that fails, with its `Signature-Error` (and,
+   * for a scheme, the one to use). `algorithms`, the ones the verifier
+   * accepts, go in `Accept-Signature-Alg`.
+   */
+  static signature(
+    code: SignatureErrorCode,
+    detail: string,
+    algorithms?: readonly string[],
+  ): Unauthorized {
     const headers: Record<string, string> = {
       "Signature-Error": generateSignatureErrorHeader({ error: code }),
     };
+    if (algorithms?.length)
+      headers["Accept-Signature-Alg"] = generateAcceptSignatureAlgHeader([
+        ...algorithms,
+      ]);
     if (code === "unsupported_scheme")
       headers["Accept-Signature-Scheme"] = generateAcceptSignatureSchemeHeader([
         "jwt",

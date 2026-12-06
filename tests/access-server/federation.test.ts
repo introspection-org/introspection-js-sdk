@@ -393,10 +393,14 @@ describe("@introspection-sdk/aauth-access-server federation", () => {
     const metadata = await (
       await as.handle(new Request(`${AS}/.well-known/aauth-access.json`))
     ).json();
+    // accept_signature_algs lists ML-DSA-65 where the runtime has it.
+    const { acceptedHttp } =
+      await import("../aauth-protocol/ml-dsa-support.js");
     expect(metadata).toEqual({
       issuer: AS,
       jwks_uri: `${AS}/.well-known/jwks.json`,
       auth_token_endpoint: `${AS}/token`,
+      accept_signature_algs: await acceptedHttp(),
     });
     expect(as.jwks().keys).toHaveLength(1);
   });

@@ -1,8 +1,20 @@
-import type { AAuthLogger, FetchLike } from "@introspection-sdk/aauth-protocol";
+import type {
+  AAuthLogger,
+  AlgorithmOptions,
+  FetchLike,
+  SigningKeyOptions,
+} from "@introspection-sdk/aauth-protocol";
 
 import type { IssuedAccess, PendingAccess, Policy } from "./types.js";
 
-export interface AccessServerOptions {
+/**
+ * Signing keys (`signingKey`, `signingAlgorithm`, `additionalSigningKeys`,
+ * `kid`: Ed25519 by default, ML-DSA-65 optional) and the
+ * algorithms it accepts (`jwtAlgorithms`, `httpSignatureAlgorithms`) come
+ * from `SigningKeyOptions` and `AlgorithmOptions`.
+ */
+export interface AccessServerOptions
+  extends SigningKeyOptions, AlgorithmOptions {
   /** This Access Server's identifier: `https://host`, no port or path. */
   issuer: string;
   /** The resources it decides for (their `iss`). Verifying a resource token fetches its keys, so the list is closed. */
@@ -13,9 +25,6 @@ export interface AccessServerOptions {
   agentProviders: readonly string[];
   /** The resource's policy. */
   policy: Policy;
-  /** PKCS#8 Ed25519 PEM. Unset, a fresh key per process. */
-  signingKey?: string;
-  kid?: string;
   name?: string;
   description?: string;
   /** Where the routes live under the issuer, e.g. `/as`. Default: the root. */

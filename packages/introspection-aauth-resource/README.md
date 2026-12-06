@@ -24,7 +24,7 @@ const resource = await createAAuthResource({
   budgetUnits: [{ unit: "AUD", decimals: 2 }],
   personServers: ["https://ps.example"], // closed list: verifying fetches their keys
   agentProviders: ["https://api.introspection.dev"],
-  signingKey: process.env.WORKS_SIGNING_KEY, // PKCS#8 Ed25519 PEM; a fresh key otherwise
+  signingKey: process.env.WORKS_SIGNING_KEY, // PKCS#8 PEM, Ed25519 or ML-DSA-65; a fresh Ed25519 key otherwise
 });
 
 export async function handle(request: Request): Promise<Response> {
@@ -59,6 +59,8 @@ Two resources are built on it:
 - The strata works API in [introspection-org/recipe-strata-vendor](https://github.com/introspection-org/recipe-strata-vendor) (`aauth-strata/`).
 
 ## Options worth knowing
+
+- `signingAlgorithm`, `additionalSigningKeys`, `jwtAlgorithms`, `httpSignatureAlgorithms`: Ed25519 by default. Set `signingAlgorithm: "ML-DSA-65"`, or pass an ML-DSA-65 PEM, to sign with a post-quantum key; `additionalSigningKeys`, `jwtAlgorithms` and `httpSignatureAlgorithms` are covered in [Signing algorithms](../introspection-aauth-protocol#signing-algorithms). Tokens bound to an ML-DSA-65 agent key verify here, though `@aauth/resource`'s own `verifyToken` refuses an `AKP` `cnf` key.
 
 - `authorize(request, body, ask, { url })`: `ask` may be a function, run only once the presented token verifies, so a resource challenges before it validates the call. `url` is the public URL the request was addressed to, when the app serves it under another path.
 - `onPropose`: called as each call is put to a Person Server, e.g. to log or narrate it.

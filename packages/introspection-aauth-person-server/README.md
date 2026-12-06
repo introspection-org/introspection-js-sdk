@@ -20,7 +20,7 @@ import { createPersonServer } from "@introspection-sdk/aauth-person-server";
 const ps = await createPersonServer({
   issuer: "https://ps.acme.example", // https://host, no port or path
   trustedAgentProviders: ["https://api.introspection.dev"],
-  signingKey: process.env.PS_SIGNING_KEY, // PKCS#8 Ed25519 PEM
+  signingKey: process.env.PS_SIGNING_KEY, // PKCS#8 PEM, Ed25519 or ML-DSA-65
   subjectSecret: process.env.PS_SUBJECT_SECRET,
   directory: {
     // Who you speak for: the person a login_hint names.
@@ -188,6 +188,10 @@ A resource that keeps its own policy names its Access Server (AS) as the `aud` o
 The approval for such a request carries `federation` (the AS, the three tokens, and where the AS said to poll), and is `approved` while the AS decides, so `decide()` cannot settle it. `requirement=claims`, `clarification` and `402` are refused with the AS's reason; revocation at the AS is not done yet.
 
 [`@introspection-sdk/aauth-access-server`](../introspection-aauth-access-server) is the other side.
+
+## Signing algorithms
+
+Ed25519 by default. Set `signingAlgorithm: "ML-DSA-65"`, or pass an ML-DSA-65 PEM, to sign with a post-quantum key; `additionalSigningKeys`, `jwtAlgorithms` and `httpSignatureAlgorithms` are covered in [Signing algorithms](../introspection-aauth-protocol#signing-algorithms). With an ML-DSA-65 key the Person Server signs person and auth tokens with it, and accepts ML-DSA-65 agent session keys (`cnf`), where the runtime has ML-DSA (Node.js 24.7 or later).
 
 ## Hooks
 

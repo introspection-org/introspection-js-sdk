@@ -31,7 +31,12 @@ export {
   tokenProblem,
   trimIdentifier,
 } from "./tokens.js";
-export { loadSigner, type Signer } from "./signer.js";
+export {
+  loadSigner,
+  pemAlgorithm,
+  type Signer,
+  type SigningKeyOptions,
+} from "./signer.js";
 export {
   AAuthServer,
   answer,
@@ -41,3 +46,20 @@ export {
 } from "./server.js";
 export { readProposalSummary, type ProposalReader } from "./proposal.js";
 export { onOrigin } from "./urls.js";
+export {
+  type Accepted,
+  ACCEPTED_EVERYWHERE,
+  accepting,
+  acceptedAlgorithms,
+  type AlgorithmOptions,
+  DEFAULT_ALGORITHMS,
+  httpsigImplements,
+  isMlDsa,
+  type MlDsaAlgorithm,
+  mlDsaSupported,
+  requireAlgorithm,
+  SIGNING_ALGORITHMS,
+  type SigningAlgorithm,
+} from "./algorithms.js";
+export { type RequestToSign, type SignatureKey } from "./http-signatures.js";
+export { type AAuthTokenOptions, verifyAAuthToken } from "./verify-token.js";
