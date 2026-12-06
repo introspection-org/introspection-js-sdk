@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.58.0](https://github.com/introspection-org/introspection-js-sdk/compare/aauth-access-server-v0.57.2...aauth-access-server-v0.58.0) (2026-12-06)
+
+
+### Features
+
+* **aauth:** ML-DSA-65 signing keys beside Ed25519 ([#689](https://github.com/introspection-org/introspection-js-sdk/issues/689)) ([54d06fb](https://github.com/introspection-org/introspection-js-sdk/commit/54d06fb036c623e8c86167753241220b2b222cff))
+
 ## [0.57.2](https://github.com/introspection-org/introspection-js-sdk/compare/aauth-access-server-v0.1.0...aauth-access-server-v0.57.2) (2026-11-20)
 
 
