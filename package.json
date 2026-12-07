@@ -35,10 +35,10 @@
     "@repo/eslint-config": "workspace:^",
     "eslint": "^9.39.5",
     "husky": "^9.0.0",
-    "knip": "6.48.0",
-    "lint-staged": "^17.6.2",
+    "knip": "6.51.0",
+    "lint-staged": "^17.6.3",
     "madge": "8.0.0",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.2",
     "publint": "0.3.25",
     "turbo": "^2.11.13",
     "typescript": "6.0.3"
