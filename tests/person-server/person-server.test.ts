@@ -41,7 +41,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   acceptedHttp,
-  httpSignatures,
   pem,
   supported,
 } from "../aauth-protocol/ml-dsa-support.js";
@@ -1356,54 +1355,48 @@ describe.runIf(supported)(
       ).toMatchObject({ type: "auth", ps: PS, scope: "booking.reserve" });
     });
 
-    it.runIf(httpSignatures)(
-      "serves an agent whose session key is ML-DSA-65, end to end",
-      async () => {
-        const agent = await AgentClient.createMlDsa();
-        const trip = await approvedTrip(agent);
-        const presented = trip.person_tokens[RESOURCE]!;
-        expect(decodeJwt(presented).cnf).toEqual({
-          jwk: agent.session.publicJwk,
-        });
-        const issued = await call(agent, "POST", "/ps/token", {
-          resource_token: await resourceToken(agent, presented, 165_000),
-          presented_token: presented,
-        });
-        expect(issued.status).toBe(200);
-        const { auth_token } = (await issued.json()) as { auth_token: string };
-        expect(decodeJwt(auth_token).cnf).toEqual({
-          jwk: agent.session.publicJwk,
-        });
-      },
-    );
+    it("serves an agent whose session key is ML-DSA-65, end to end", async () => {
+      const agent = await AgentClient.createMlDsa();
+      const trip = await approvedTrip(agent);
+      const presented = trip.person_tokens[RESOURCE]!;
+      expect(decodeJwt(presented).cnf).toEqual({
+        jwk: agent.session.publicJwk,
+      });
+      const issued = await call(agent, "POST", "/ps/token", {
+        resource_token: await resourceToken(agent, presented, 165_000),
+        presented_token: presented,
+      });
+      expect(issued.status).toBe(200);
+      const { auth_token } = (await issued.json()) as { auth_token: string };
+      expect(decodeJwt(auth_token).cnf).toEqual({
+        jwk: agent.session.publicJwk,
+      });
+    });
 
-    it.runIf(httpSignatures)(
-      "refuses ML-DSA-65 where it is configured not to accept it",
-      async () => {
-        ps = await server(undefined, {
-          httpSignatureAlgorithms: ["Ed25519"],
-          jwtAlgorithms: ["Ed25519"],
-        });
-        const refused = await call(
-          await AgentClient.createMlDsa(),
-          "POST",
-          "/ps/mission",
-          {
-            description: "Sydney",
-            resources: [RESOURCE],
-            login_hint: "sam@acme.example",
-          },
-        );
-        expect(refused.status).toBe(401);
-        expect(refused.headers.get("signature-error")).toContain(
-          "unsupported_algorithm",
-        );
-        expect(refused.headers.get("accept-signature-alg")).toBe("Ed25519");
-        const metadata = await (
-          await fromPs(`${PS}/.well-known/aauth-person.json`)
-        ).json();
-        expect(metadata.accept_signature_algs).toEqual(["Ed25519"]);
-      },
-    );
+    it("refuses ML-DSA-65 where it is configured not to accept it", async () => {
+      ps = await server(undefined, {
+        httpSignatureAlgorithms: ["Ed25519"],
+        jwtAlgorithms: ["Ed25519"],
+      });
+      const refused = await call(
+        await AgentClient.createMlDsa(),
+        "POST",
+        "/ps/mission",
+        {
+          description: "Sydney",
+          resources: [RESOURCE],
+          login_hint: "sam@acme.example",
+        },
+      );
+      expect(refused.status).toBe(401);
+      expect(refused.headers.get("signature-error")).toContain(
+        "unsupported_algorithm",
+      );
+      expect(refused.headers.get("accept-signature-alg")).toBe("Ed25519");
+      const metadata = await (
+        await fromPs(`${PS}/.well-known/aauth-person.json`)
+      ).json();
+      expect(metadata.accept_signature_algs).toEqual(["Ed25519"]);
+    });
   },
 );
