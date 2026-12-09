@@ -99,15 +99,19 @@ introspection applications secrets create --app <service_account_app_id>
 Applications carry no secret themselves; a `service_account` holds one or more
 client secrets, minted separately so they can be rotated.
 
-**JWKS** (bring-your-own-IdP) **+ partner MCP endpoint**. `--issuer` attaches
-the IdP to the new application; a `jwks` app verifies the IdP's own JWT against
-`{issuer}/.well-known/jwks.json` and has no redirect URIs:
+**JWKS** (bring-your-own-IdP) **+ partner MCP endpoint**. A `jwks` app
+verifies the IdP's own JWT against `{issuer}/.well-known/jwks.json` and has no
+redirect URIs. Its token exchange requires the IdP's expected audience: a
+Supabase session token carries `aud: authenticated`, and an application created
+today refuses an IdP registered without one:
 
 ```bash
 introspection applications create --type jwks --name "Partner JWKS" \
-  --allowed-origin http://localhost:3200 \
-  --issuer https://<ref>.supabase.co/auth/v1
+  --allowed-origin http://localhost:3200
 # → client_id → FEDERATED_CLIENT_ID  (note the printed `id` for --app below)
+introspection applications idps create --app <application id> \
+  --provider supabase --issuer https://<ref>.supabase.co/auth/v1 \
+  --audience-client-id authenticated
 
 # Register this app's /api/mcp endpoint and link it
 # (the link installs the application's ES256 assertion signing keys):
