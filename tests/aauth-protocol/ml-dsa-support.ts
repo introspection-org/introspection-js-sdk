@@ -5,21 +5,10 @@
  */
 import { generateKeyPairSync } from "node:crypto";
 
-import {
-  accepting,
-  httpsigImplements,
-  mlDsaSupported,
-} from "@introspection-sdk/aauth-protocol";
+import { accepting, mlDsaSupported } from "@introspection-sdk/aauth-protocol";
 
 /** Whether this runtime signs and verifies ML-DSA-65. */
 export const supported = await mlDsaSupported("ML-DSA-65");
-
-/**
- * Whether the installed @hellocoop/httpsig signs and verifies ML-DSA-65 request
- * signatures too: a release that implements ML-DSA, on a runtime that has it.
- */
-export const httpSignatures =
-  supported && (await httpsigImplements("ML-DSA-65"));
 
 /** The request signature algorithms a server accepts by default here (its `accept_signature_algs`). */
 export const acceptedHttp = async () => (await accepting()).http;
