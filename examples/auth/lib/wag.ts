@@ -137,6 +137,12 @@ function claimFailure(err: unknown): WagTokenError {
       `The issuer's JWKS could not be read (${err.message}); this server's admin must check it can reach the registered issuer.`,
     );
   }
+  if (err instanceof DOMException && err.name === "NotSupportedError") {
+    return new WagTokenError(
+      "invalid_grant",
+      `This server's runtime cannot verify the assertion's algorithm (${err.message}); its admin must run Node 24.7+ for ML-DSA-65, or the platform must sign with ES256.`,
+    );
+  }
   throw err;
 }
 
