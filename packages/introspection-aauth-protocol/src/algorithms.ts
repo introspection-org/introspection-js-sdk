@@ -5,8 +5,6 @@
  * names its parameter set, and it needs a runtime whose WebCrypto implements
  * it (Node.js 24.7 or later). Only ML-DSA-65 is supported for now.
  */
-import * as httpsig from "@hellocoop/httpsig";
-
 /**
  * The ML-DSA parameter sets supported, each an AKP key whose `alg` names it
  * (RFC 9964), with the DER of its OID as a PKCS#8 key names it. Only
@@ -76,27 +74,18 @@ export function acceptedAlgorithms(configured?: readonly string[]): string[] {
 }
 
 /**
- * The algorithms a configured list names that this runtime can verify, with
- * `can` (the HTTP signature list also needs `@hellocoop/httpsig` to). Left to
- * its default, an ML-DSA parameter set this runtime lacks is left out; named
- * explicitly, it is an error.
+ * The algorithms a configured list names that this runtime can verify. Left
+ * to its default, an ML-DSA parameter set this runtime lacks is left out;
+ * named explicitly, it is an error.
  */
 async function usable(
   configured: readonly string[] | undefined,
-  can: (alg: string) => Promise<boolean> = async () => true,
 ): Promise<string[]> {
   const listed = acceptedAlgorithms(configured);
   const kept: string[] = [];
   for (const alg of listed) {
     if (isMlDsa(alg) && !(await mlDsaSupported(alg))) {
       if (configured) await requireAlgorithm(alg);
-      continue;
-    }
-    if (!(await can(alg))) {
-      if (configured)
-        throw new Error(
-          `the installed @hellocoop/httpsig cannot verify ${alg} request signatures; install a release that implements ML-DSA`,
-        );
       continue;
     }
     kept.push(alg);
@@ -109,7 +98,7 @@ export const accepting = async (
   options: AlgorithmOptions = {},
 ): Promise<Accepted> => ({
   jwt: await usable(options.jwtAlgorithms),
-  http: await usable(options.httpSignatureAlgorithms, httpsigImplements),
+  http: await usable(options.httpSignatureAlgorithms),
 });
 
 /** What a server accepts when it names nothing, on any runtime. */
@@ -146,27 +135,12 @@ export async function requireAlgorithm(alg: SigningAlgorithm): Promise<void> {
   );
 }
 
-const implemented = new Map<string, Promise<boolean>>();
-
 /**
- * Whether the installed `@hellocoop/httpsig` signs and verifies `alg` in this
- * runtime. Ed25519 and ES256 always; an ML-DSA parameter set only where it
- * exports `availableAlgorithms()` and lists it.
+ * Whether `@hellocoop/httpsig` signs and verifies `alg` in this runtime: it
+ * implements ML-DSA from 2.8.0, so this is `mlDsaSupported` for an ML-DSA
+ * parameter set and true otherwise.
+ *
+ * @deprecated Use `mlDsaSupported`.
  */
-export function httpsigImplements(alg: string): Promise<boolean> {
-  if (!isMlDsa(alg)) return Promise.resolve(true);
-  let answer = implemented.get(alg);
-  if (!answer) {
-    const { availableAlgorithms } = httpsig as {
-      availableAlgorithms?: () => Promise<string[]>;
-    };
-    answer = availableAlgorithms
-      ? availableAlgorithms().then(
-          (algs) => algs.includes(alg),
-          () => false,
-        )
-      : Promise.resolve(false);
-    implemented.set(alg, answer);
-  }
-  return answer;
-}
+export const httpsigImplements = async (alg: string): Promise<boolean> =>
+  !isMlDsa(alg) || (await mlDsaSupported(alg));

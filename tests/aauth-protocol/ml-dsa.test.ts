@@ -32,7 +32,7 @@ import {
 } from "jose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { httpSignatures, pem, supported } from "./ml-dsa-support.js";
+import { pem, supported } from "./ml-dsa-support.js";
 
 /**
  * RFC 9964 Appendix A.1's ML-DSA-65 key, and its `kid`: the all-zero seed,
@@ -238,7 +238,7 @@ const toRequest = (url: string, headers: Headers, body?: string) =>
     ...(body === undefined ? {} : { body }),
   });
 
-describe.runIf(httpSignatures)("ML-DSA-65 HTTP message signatures", () => {
+describe.runIf(supported)("ML-DSA-65 HTTP message signatures", () => {
   const verifyAt = (request: Request, body?: string, accepted?: string[]) => {
     const { host, pathname } = new URL(request.url);
     return verifySignature(request, body, host, pathname, accepted);
@@ -467,51 +467,3 @@ describe("Ed25519 request signatures", () => {
     });
   });
 });
-
-describe.runIf(supported && !httpSignatures)(
-  "ML-DSA-65 before @hellocoop/httpsig implements it",
-  () => {
-    it("signs requests with an Ed25519 key published beside the ML-DSA-65 one", async () => {
-      const id = fresh("ps");
-      const signer = await loadSigner({
-        signingAlgorithm: "ML-DSA-65",
-        additionalSigningKeys: [pem("ed25519")],
-      });
-      publish(id, "aauth-person.json", signer);
-      const ed25519 = signer.jwks.keys[1]!.kid!;
-      const url = `${RESOURCE}/r3/1`;
-      const headers = await signer.signRequest(
-        { url },
-        { type: "jwks_uri", id, dwk: "aauth-person.json" },
-      );
-      expect(headers.get("signature-key")).toContain(`kid="${ed25519}"`);
-      const { host, pathname } = new URL(url);
-      expect(
-        await verifySignature(
-          toRequest(url, headers),
-          undefined,
-          host,
-          pathname,
-        ),
-      ).toMatchObject({ verified: true, thumbprint: ed25519 });
-    });
-
-    it("says why it cannot sign or verify ML-DSA-65 requests", async () => {
-      const signer = await loadSigner({ signingAlgorithm: "ML-DSA-65" });
-      await expect(
-        signer.signRequest(
-          { url: `${RESOURCE}/r3/1` },
-          { type: "jwks_uri", id: ISSUER, dwk: "aauth-person.json" },
-        ),
-      ).rejects.toThrow(
-        /@hellocoop\/httpsig cannot sign requests with ML-DSA-65/,
-      );
-      const defaults = await accepting();
-      expect(defaults.jwt).toContain("ML-DSA-65");
-      expect(defaults.http).toEqual(["Ed25519", "ES256"]);
-      await expect(
-        accepting({ httpSignatureAlgorithms: ["ML-DSA-65"] }),
-      ).rejects.toThrow(/@hellocoop\/httpsig cannot verify ML-DSA-65/);
-    });
-  },
-);

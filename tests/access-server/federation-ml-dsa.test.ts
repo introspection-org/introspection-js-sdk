@@ -5,8 +5,8 @@
  * to the Access Server and its R3 reads with one (`sig=jwks_uri`), and the
  * agent's session key, which every token binds, is ML-DSA-65 too. Its own
  * file, so no key cache holds the Ed25519 keys federation.test.ts serves
- * under the same identifiers. Request signatures need an @hellocoop/httpsig
- * that implements ML-DSA, so it runs only with one.
+ * under the same identifiers. It runs only where WebCrypto has
+ * ML-DSA-65.
  *
  * Mock exception 1 of AGENTS.md §6: no LLM call; every party is real code.
  */
@@ -28,7 +28,7 @@ import {
 import { decodeJwt, decodeProtectedHeader } from "jose";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
-import { httpSignatures, pem } from "../aauth-protocol/ml-dsa-support.js";
+import { pem, supported } from "../aauth-protocol/ml-dsa-support.js";
 
 const PS = "https://ps.acme.example";
 const AS = "https://as.flightsector.example";
@@ -120,7 +120,7 @@ async function mlDsaAgent() {
   };
 }
 
-describe.runIf(httpSignatures)("four-party AAuth with ML-DSA-65 keys", () => {
+describe.runIf(supported)("four-party AAuth with ML-DSA-65 keys", () => {
   beforeAll(async () => {
     clearMetadataCache();
     vi.stubGlobal("fetch", world);
