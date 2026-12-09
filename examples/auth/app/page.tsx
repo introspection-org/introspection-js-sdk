@@ -29,6 +29,12 @@ const MODES: {
     name: "Service account",
     hint: "client_credentials with a server-side secret — machine token, no identity",
   },
+  {
+    href: "/workload",
+    who: "You run your own agents and vouch for them (a workload platform)",
+    name: "Workload grant",
+    hint: "typed application + WAG registration — your platform signs a Workload Authorization Grant per agent",
+  },
 ];
 
 export default function Home() {
@@ -36,7 +42,7 @@ export default function Home() {
     <main>
       <h1>Introspection sample auth</h1>
       <p className="subtitle">
-        Three ways an application signs into Introspection — pick the row that
+        Four ways an application signs into Introspection — pick the row that
         matches who you are. Every mode converges on the same tail: an
         Introspection token, the <code>intro_dp_session</code> cookie, and a
         Data Plane session. See{" "}

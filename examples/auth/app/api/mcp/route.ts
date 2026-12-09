@@ -30,6 +30,12 @@
  * `type: "identity_attribution"`. A partner that wants only
  * federation-proven subjects simply rejects the latter.
  *
+ * It also accepts the access token its own WAG authorization server
+ * (/api/wag/token, lib/wag.ts) issues for a platform runtime's Workload
+ * Authorization Grant: `sub` is the runtime (`runtime/<id>`),
+ * `sub_type: "workload"`, `type: "workload_grant"`, values in memory, and
+ * the token's `scope` names the tools it may call.
+ *
  * Transport: MCP streamable HTTP (single POST endpoint, JSON-RPC 2.0,
  * stateless responses).
  *
@@ -67,6 +73,8 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import { NextResponse } from "next/server";
 
+import { MCP_SERVER_URL, isWagAccessToken, verifyAccessToken } from "@/lib/wag";
+
 const MCP_PROTOCOL_VERSION = "2025-06-18";
 
 /**
@@ -78,10 +86,6 @@ const ASSERTION_JWKS_URLS = (process.env.MCP_ASSERTION_JWKS_URL ?? "")
   .split(",")
   .map((url) => url.trim())
   .filter(Boolean);
-/** The audience the assertion must be bound to — this MCP server's URL. */
-const MCP_SERVER_URL =
-  process.env.MCP_SERVER_URL ?? "http://localhost:3200/api/mcp";
-
 const jwksSets = ASSERTION_JWKS_URLS.map((url) =>
   createRemoteJWKSet(new URL(url)),
 );
@@ -249,6 +253,22 @@ interface VerifiedAssertion {
   /** The JWT `type` claim: "identity_assertion" (federation-proven) or
    * "identity_attribution" (caller-asserted). */
   tokenType: string;
+  /** Tools a WAG access token may call; unset for identity assertions. */
+  scope?: string[];
+}
+
+async function verifyWorkloadGrant(
+  token: string,
+): Promise<VerifiedAssertion | null> {
+  const verified = await verifyAccessToken(token);
+  return verified
+    ? {
+        sub: verified.sub,
+        subType: "workload",
+        tokenType: "workload_grant",
+        scope: verified.scope,
+      }
+    : null;
 }
 
 /**
@@ -361,7 +381,9 @@ export async function POST(request: Request) {
   const token = authorization.startsWith("Bearer ")
     ? authorization.slice("Bearer ".length)
     : "";
-  const assertion = await verifyAssertion(token);
+  const assertion = isWagAccessToken(token)
+    ? await verifyWorkloadGrant(token)
+    : await verifyAssertion(token);
   if (assertion === null) {
     return NextResponse.json(
       {
@@ -405,7 +427,13 @@ export async function POST(request: Request) {
       const params = message.params ?? {};
       const name = params.name as string | undefined;
       const args = (params.arguments ?? {}) as Record<string, unknown>;
-      const { sub, subType, tokenType } = assertion;
+      const { sub, subType, tokenType, scope } = assertion;
+      if (scope && name && !scope.includes(name)) {
+        return rpcResult(message.id, {
+          ...toolText(`This token's scope does not include ${name}.`),
+          isError: true,
+        });
+      }
       // The attribution rung (`sub_type: "identity"`) always lands on the
       // in-memory backend via the same partner-rung-only rule below.
       const backend = backendFor(subType);

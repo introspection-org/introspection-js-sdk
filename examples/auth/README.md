@@ -22,6 +22,7 @@ runtime, **with no API key in the browser**.
 | `/jwks`            | `jwks`             | You have your own IdP (Supabase, Auth0, any JWKS)      | `customer` member, proven by the partner IdP       |
 | `/spa`             | `spa`              | Introspection-hosted login (PKCE), optionally brokered | Introspection member (or `customer` if brokered)   |
 | `/service-account` | `service_account`  | No end users (server / CI)                             | caller-asserted via `metadata.identity`            |
+| `/workload`        | typed (+ WAG IdP)  | You run agents and vouch for them (workload platform)  | the application's agent member; WAG `sub` audited  |
 | `/api/mcp`         | partner MCP server | the integration partner's MCP                          | the verified assertion `sub` (per-user scratchpad) |
 
 Application types are mutually exclusive: each offers one way in, and an app
@@ -140,6 +141,95 @@ session, then creates a task whose events stream into the page. Its default
 prompt ("remember my favorite color…") exercises the MCP round-trip:
 `mcp_get_value` / `mcp_set_value` are auto-discovered as agent tools and the
 assertion is injected at the egress boundary — the agent never sees it.
+
+## Workload Authorization Grant
+
+A Workload Authorization Grant (WAG,
+[draft-carleton-workload-authz-grant](https://datatracker.ietf.org/doc/draft-carleton-workload-authz-grant/))
+is a short-lived JWT (`typ: oauth-wag+jwt`) in which a workload platform vouches
+for one of its workloads, presented to an authorization server with the RFC 7523
+`urn:ietf:params:oauth:grant-type:jwt-bearer` grant. Its `sub` is opaque and the
+authorization server need not have seen it before: trust rests on the issuer.
+No refresh token is issued in either direction; re-sign and re-exchange.
+
+The sample plays both sides.
+
+### A. The platform's runtime calls the partner (`/api/wag`, `/api/mcp`)
+
+Introspection signs a WAG for a runtime and exchanges it at the partner's token
+endpoint, then calls the partner MCP server with the access token it gets back.
+
+| Route                                                 | Role                                                                   |
+| ----------------------------------------------------- | ---------------------------------------------------------------------- |
+| `GET /api/wag/.well-known/oauth-authorization-server` | RFC 8414 metadata: `issuer`, `token_endpoint`, WAG profile             |
+| `POST /api/wag/token`                                 | verifies the WAG, issues an access token for `/api/mcp`                |
+| `POST /api/mcp`                                       | also accepts that token (`sub_type: workload`, `type: workload_grant`) |
+
+The token endpoint (`lib/wag.ts`) requires `typ: oauth-wag+jwt`, an `iss` listed
+in `WAG_TRUSTED_ISSUERS` (each `{CP}/v1/applications/{client_id}`, verified
+against `{iss}/.well-known/jwks.json`), `aud` equal to `WAG_AS_ISSUER`, and
+`sub`, `exp`, `iat` and a not-yet-used `jti`. It accepts ES256, ES384, ES512 and
+ML-DSA-65 (the last where the Node runtime's WebCrypto implements it, Node
+24.7+). The platform's WAG carries `sub: runtime/<id>` and may carry `nickname`
+(display only), `project` and `runtime_group`, which a partner can use for its
+own policy. The issued token is ES256, signed by a key generated at startup,
+bound to `MCP_SERVER_URL`, scoped to the WAG's `scope` within
+`WAG_ALLOWED_SCOPES`, and expires after 15 minutes or a minute after the WAG,
+whichever is sooner; `/api/mcp` refuses a tool the scope does not name. Errors
+are `400 {error, error_description}`, the description naming who must act.
+
+The `issuer` in the metadata must equal, exactly, the URL the platform's
+connector is configured with. Point the platform at it with a `workload_grant`
+connector on a typed application (this needs a CLI release that knows
+`workload_grant`):
+
+```bash
+introspection connectors create --slug hello-wag --provider custom \
+  --auth-mode workload_grant --app <typed application id> \
+  --assertion-audience http://localhost:3200/api/wag \
+  --api-host localhost:3200 --scope set_value
+```
+
+Then add `{CP}/v1/applications/<that application's client_id>` to
+`WAG_TRUSTED_ISSUERS`. Use URLs the platform's sandboxes can reach (for a local
+stack in Docker, `host.docker.internal` rather than `localhost`) for
+`WAG_AS_ISSUER`, the connector's audience and `MCP_SERVER_URL` alike. The key and
+the replay set live in memory, so a multi-instance deployment needs a persistent
+key and a shared replay store.
+
+### B. The partner's agent calls the platform (`/workload`)
+
+Here the sample is the workload platform: `POST /api/workload/token` signs a WAG
+(`iss: WAG_PLATFORM_ISSUER`, `sub` from the request's `agent`, default
+`agent/demo`, `aud: {CP}/v1/applications/{WAG_CLIENT_ID}`, 5-minute `exp`,
+random `jti`, optional `scope` and `nickname`) and posts it to
+`{CP}/v1/oauth/token` as `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer`
+with only the `assertion`: the CP resolves the application from `aud` and the
+project from the application. The CP verifies the WAG against
+`{WAG_PLATFORM_ISSUER}/.well-known/jwks.json`, served by
+`/api/workload/.well-known/jwks.json`, and returns
+`{access_token, token_type, expires_in, scope, dp_url}`: a project-scoped Data
+Plane token whose member is the application's agent member. The agent's WAG
+`sub` is recorded in the CP audit trail. The `/workload` page runs a task with
+it like the other modes.
+
+The signing key is generated at startup unless `WAG_PLATFORM_PRIVATE_JWK` holds
+a private EC P-256 JWK; set it for anything that restarts, since a new key
+invalidates what the CP has cached.
+
+Register the issuer on the CP (not automated here). A `jwks` application created
+after the WAG release is `typed`; add a WAG registration to it:
+
+```bash
+curl -X POST "$CP/v1/applications/<application id>/idps" \
+  -H "authorization: Bearer $TOKEN" -H "content-type: application/json" \
+  -d '{"issuer": "http://localhost:3200/api/workload", "grant_profile": "wag"}'
+```
+
+Optional fields: `tenant_claim` / `tenant_value` (a claim the WAG must carry
+with that value) and `required_claims`. Set `WAG_CLIENT_ID` to the application's
+`client_id`. The issuer must be reachable from the CP; for a CP in Docker, set
+`WAG_PLATFORM_ISSUER` (and register) `http://host.docker.internal:3200/api/workload`.
 
 ## Database-enforced isolation (RLS) — optional
 
