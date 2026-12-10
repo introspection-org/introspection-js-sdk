@@ -103,7 +103,7 @@ export default function SpaPage() {
         code_challenge: challenge,
         code_challenge_method: "S256",
       });
-      window.location.href = `${CP_URL}/v1/oauth/authorize?${params.toString()}`;
+      window.location.assign(new URL(`${CP_URL}/v1/oauth/authorize?${params}`));
       // navigation leaves the page; /callback resumes the flow
     } catch (err) {
       append("err", `✗ ${err instanceof Error ? err.message : String(err)}`);
@@ -136,7 +136,9 @@ export default function SpaPage() {
       code_challenge_method: "S256",
       prompt: "login",
     });
-    window.location.href = `${ZITADEL_ISSUER_URL}/oauth/v2/authorize?${params.toString()}`;
+    window.location.assign(
+      new URL(`${ZITADEL_ISSUER_URL}/oauth/v2/authorize?${params}`),
+    );
   }, []);
 
   const runBrokered = useCallback(async () => {

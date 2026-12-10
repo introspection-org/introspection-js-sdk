@@ -149,6 +149,27 @@ export async function brokerSession(
 }
 
 /**
+ * Call `/api/workload/token`, which signs a Workload Authorization Grant for
+ * `agent` server-side and exchanges it at the Control Plane. The session it
+ * returns has the same shape as {@link brokerSession}'s.
+ */
+export async function workloadSession(req: {
+  agent: string;
+  scope?: string;
+}): Promise<BrokerSession & { scope: string | null }> {
+  const res = await fetch("/api/workload/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+  if (!res.ok) {
+    const { error } = await res.json().catch(() => ({ error: "" }));
+    throw new Error(error || `workload token returned ${res.status}`);
+  }
+  return (await res.json()) as BrokerSession & { scope: string | null };
+}
+
+/**
  * Caller identity for attribution: rides `metadata.identity` on the
  * task create. For machine (client_credentials) tokens — which carry no
  * identity claim of their own — the DP persists this onto the task, and the
