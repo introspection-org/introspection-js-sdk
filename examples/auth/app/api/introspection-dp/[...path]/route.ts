@@ -4,8 +4,8 @@ const BODY_LOG_LIMIT = 2000;
 
 function dpUrl(): string {
   return (
-    process.env.INTROSPECTION_DP_URL ??
-    process.env.NEXT_PUBLIC_INTROSPECTION_DP_URL ??
+    process.env.INTROSPECTION_DP_URL ||
+    process.env.NEXT_PUBLIC_INTROSPECTION_DP_URL ||
     "http://localhost:8002"
   ).replace(/\/+$/, "");
 }

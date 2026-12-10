@@ -18,7 +18,7 @@ import {
 import { WAG_TYP } from "@/lib/wag";
 
 export const WAG_PLATFORM_ISSUER = (
-  process.env.WAG_PLATFORM_ISSUER ?? "http://localhost:3200/api/workload"
+  process.env.WAG_PLATFORM_ISSUER || "http://localhost:3200/api/workload"
 ).replace(/\/+$/, "");
 const ALG = "ES256";
 const WAG_TTL_SECONDS = 5 * 60;

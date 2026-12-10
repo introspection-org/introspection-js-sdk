@@ -15,11 +15,11 @@ import {
 } from "@introspection-sdk/introspection-browser/api";
 
 export const CP_URL = (
-  process.env.NEXT_PUBLIC_INTROSPECTION_CP_URL ?? "http://localhost:8000"
+  process.env.NEXT_PUBLIC_INTROSPECTION_CP_URL || "http://localhost:8000"
 ).replace(/\/+$/, "");
-export const PROJECT = process.env.NEXT_PUBLIC_INTROSPECTION_PROJECT ?? "";
+export const PROJECT = process.env.NEXT_PUBLIC_INTROSPECTION_PROJECT || "";
 export const SPA_CLIENT_ID =
-  process.env.NEXT_PUBLIC_INTROSPECTION_SPA_CLIENT_ID ?? "";
+  process.env.NEXT_PUBLIC_INTROSPECTION_SPA_CLIENT_ID || "";
 
 /**
  * The application type this IdP is federated into (matches the CP
@@ -44,21 +44,21 @@ export const APPLICATION_TYPE: ApplicationType =
  * mode the user pastes a Neon Auth JWT as the subject_token (see README).
  */
 export type IdpProvider = "okta" | "supabase" | "auth0" | "neon" | "generic";
-const IDP_PROVIDER_RAW = process.env.NEXT_PUBLIC_IDP_PROVIDER ?? "generic";
+const IDP_PROVIDER_RAW = process.env.NEXT_PUBLIC_IDP_PROVIDER || "generic";
 export const IDP_PROVIDER: IdpProvider = (
   ["okta", "supabase", "auth0", "neon", "generic"] as const
 ).includes(IDP_PROVIDER_RAW as IdpProvider)
   ? (IDP_PROVIDER_RAW as IdpProvider)
   : "generic";
-export const IDP_ISSUER = process.env.NEXT_PUBLIC_IDP_ISSUER ?? "";
-export const IDP_CLIENT_ID = process.env.NEXT_PUBLIC_IDP_CLIENT_ID ?? "";
+export const IDP_ISSUER = process.env.NEXT_PUBLIC_IDP_ISSUER || "";
+export const IDP_CLIENT_ID = process.env.NEXT_PUBLIC_IDP_CLIENT_ID || "";
 export const ZITADEL_ISSUER_URL = (
-  process.env.NEXT_PUBLIC_ZITADEL_ISSUER_URL ?? "http://localhost:8009"
+  process.env.NEXT_PUBLIC_ZITADEL_ISSUER_URL || "http://localhost:8009"
 ).replace(/\/+$/, "");
 export const BROKERED_EXTERNAL_ORG_ID =
-  process.env.NEXT_PUBLIC_BROKERED_EXTERNAL_ORG_ID ?? "";
+  process.env.NEXT_PUBLIC_BROKERED_EXTERNAL_ORG_ID || "";
 export const BROKERED_AUDIENCE_CLIENT_ID =
-  process.env.NEXT_PUBLIC_BROKERED_AUDIENCE_CLIENT_ID ?? "";
+  process.env.NEXT_PUBLIC_BROKERED_AUDIENCE_CLIENT_ID || "";
 
 /** Human label for the brokered IdP vendor, for the federated UI. */
 export const IDP_PROVIDER_LABEL: Record<IdpProvider, string> = {

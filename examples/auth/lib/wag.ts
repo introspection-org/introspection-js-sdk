@@ -25,13 +25,13 @@ export const WAG_TYP = "oauth-wag+jwt";
 const ACCESS_TOKEN_TYP = "at+jwt";
 
 export const WAG_AS_ISSUER = (
-  process.env.WAG_AS_ISSUER ?? "http://localhost:3200/api/wag"
+  process.env.WAG_AS_ISSUER || "http://localhost:3200/api/wag"
 ).replace(/\/+$/, "");
 export const MCP_SERVER_URL =
-  process.env.MCP_SERVER_URL ?? "http://localhost:3200/api/mcp";
+  process.env.MCP_SERVER_URL || "http://localhost:3200/api/mcp";
 
 /** The scopes this server grants; a WAG's `scope` claim is narrowed to these. */
-const ALLOWED_SCOPES = (process.env.WAG_ALLOWED_SCOPES ?? "get_value set_value")
+const ALLOWED_SCOPES = (process.env.WAG_ALLOWED_SCOPES || "get_value set_value")
   .split(/\s+/)
   .filter(Boolean);
 
@@ -44,7 +44,7 @@ const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
  * JWKS is derived from the registration, never from the token.
  */
 const TRUSTED_ISSUERS = new Map(
-  (process.env.WAG_TRUSTED_ISSUERS ?? "")
+  (process.env.WAG_TRUSTED_ISSUERS || "")
     .split(",")
     .map((iss) => iss.trim().replace(/\/+$/, ""))
     .filter(Boolean)
