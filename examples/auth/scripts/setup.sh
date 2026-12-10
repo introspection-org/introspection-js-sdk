@@ -88,14 +88,20 @@ find_app() {
     <<<"$apps"
 }
 ensure_app() {
-  local name="$1" type="$2" cli_type="$3" app
+  local name="$1" type="$2" cli_type="$3" scopes="${4:-}" app
   app="$(find_app "$name" "$type")"
   if [ -n "$app" ]; then
     say "reusing $type application \"$name\""
+    if [ -n "$scopes" ] && ! jq -e --arg s "$scopes" \
+      '($s | split(" ")) - (.allowed_scopes // []) | length == 0' <<<"$app" >/dev/null; then
+      say "widening \"$name\"'s scope ceiling to: $scopes"
+      app="$(introspection applications update "$(jq -r .id <<<"$app")" \
+        --allowed-scope "$scopes" -o json)"
+    fi
   else
     say "creating $type application \"$name\""
     app="$(introspection applications create --type "$cli_type" --name "$name" \
-      --project "$PROJECT" -o json)"
+      --project "$PROJECT" ${scopes:+--allowed-scope "$scopes"} -o json)"
   fi
   printf '%s' "$app"
 }
@@ -106,7 +112,10 @@ existing() {
   sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed "s/^'\(.*\)'\$/\1/"
 }
 
-sa="$(ensure_app "$SA_NAME" service_account service-account)"
+# The broker resolves the runtime through this account for every mode, which
+# needs runtimes:read on top of the Agent role's default ceiling.
+SA_SCOPES="telemetry:write tasks:read tasks:write tasks:delete files:read files:write conversations:read events:read metrics:read shares:read shares:write runtimes:read"
+sa="$(ensure_app "$SA_NAME" service_account service-account "$SA_SCOPES")"
 SA_ID="$(jq -r '.id' <<<"$sa")"
 SA_CLIENT_ID="$(jq -r '.client_id' <<<"$sa")"
 SA_SECRET="$(existing INTROSPECTION_SERVICE_ACCOUNT_CLIENT_SECRET)"
@@ -138,6 +147,21 @@ elif grep -q -- '--grant-profile' <<<"$(introspection applications idps create -
   introspection applications idps create --app "$WAG_ID" --issuer "$PLATFORM_ISSUER" \
     --grant-profile wag -o json >/dev/null
   WAG_REGISTERED=1
+fi
+
+# The broker resolves INTRO_RUNTIME (default coding-agent) by slug; keep it only
+# if this project has that runtime, else take the project's only one.
+RUNTIME="$(existing INTRO_RUNTIME)"
+RUNTIME="${RUNTIME:-coding-agent}"
+runtimes="$(introspection runtimes list --project "$PROJECT" -o json |
+  jq -r '(if type == "array" then . else .records end)[].slug')"
+if ! grep -qxF -- "$RUNTIME" <<<"$runtimes"; then
+  if [ "$(grep -c . <<<"$runtimes")" = 1 ]; then
+    say "this project has no runtime \"$RUNTIME\"; using its only one, \"$runtimes\""
+    RUNTIME="$runtimes"
+  else
+    say "warning: this project has no runtime \"$RUNTIME\"; set INTRO_RUNTIME in $ENV_FILE to one of: $(tr '\n' ' ' <<<"$runtimes")"
+  fi
 fi
 
 WAG_JWK="$(existing WAG_PLATFORM_PRIVATE_JWK)"
@@ -172,6 +196,7 @@ unset_env() {
 set_env NEXT_PUBLIC_INTROSPECTION_PROJECT "$PROJECT"
 set_env NEXT_PUBLIC_INTROSPECTION_CP_URL "$CP_URL"
 if [ -n "$DP_URL" ]; then set_env INTROSPECTION_DP_URL "$DP_URL"; else unset_env INTROSPECTION_DP_URL; fi
+set_env INTRO_RUNTIME "$RUNTIME"
 set_env INTROSPECTION_SERVICE_ACCOUNT_CLIENT_ID "$SA_CLIENT_ID"
 set_env INTROSPECTION_SERVICE_ACCOUNT_CLIENT_SECRET "$SA_SECRET"
 set_env WAG_AS_ISSUER "$AS_ISSUER"
