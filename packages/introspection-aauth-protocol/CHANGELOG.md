@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.59.0](https://github.com/introspection-org/introspection-js-sdk/compare/aauth-protocol-v0.58.0...aauth-protocol-v0.59.0) (2026-12-10)
+
+
+### Features
+
+* **aauth-protocol:** ML-DSA-65 request signatures through @hellocoop/httpsig 2.8.0 ([#693](https://github.com/introspection-org/introspection-js-sdk/issues/693)) ([4caaf0a](https://github.com/introspection-org/introspection-js-sdk/commit/4caaf0a45ecb1116ac74da4d779ecbd9e8eb1c12))
+
 ## [0.58.0](https://github.com/introspection-org/introspection-js-sdk/compare/aauth-protocol-v0.57.2...aauth-protocol-v0.58.0) (2026-12-06)
 
 

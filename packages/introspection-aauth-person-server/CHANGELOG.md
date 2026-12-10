@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.59.0](https://github.com/introspection-org/introspection-js-sdk/compare/aauth-person-server-v0.58.0...aauth-person-server-v0.59.0) (2026-12-10)
+
+
+### Miscellaneous Chores
+
+* **aauth-person-server:** Synchronize aauth versions
+
 ## [0.58.0](https://github.com/introspection-org/introspection-js-sdk/compare/aauth-person-server-v0.57.2...aauth-person-server-v0.58.0) (2026-12-06)
 
 

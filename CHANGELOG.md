@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.65.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.64.0...v0.65.0) (2026-12-10)
+
+
+### Features
+
+* **aauth-protocol:** ML-DSA-65 request signatures through @hellocoop/httpsig 2.8.0 ([#693](https://github.com/introspection-org/introspection-js-sdk/issues/693)) ([4caaf0a](https://github.com/introspection-org/introspection-js-sdk/commit/4caaf0a45ecb1116ac74da4d779ecbd9e8eb1c12))
+* **examples:** upgrade the auth example and add Workload Authorization Grant flows ([#696](https://github.com/introspection-org/introspection-js-sdk/issues/696)) ([3f915d3](https://github.com/introspection-org/introspection-js-sdk/commit/3f915d3b3b619a0a73ee595bcb0dd0d90394978d))
+
 ## [0.64.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.63.1...v0.64.0) (2026-12-06)
 
 
