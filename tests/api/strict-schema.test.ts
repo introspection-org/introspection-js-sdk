@@ -713,6 +713,60 @@ describe("strict decoding on", () => {
       await expect(strictGet(schema, body)).resolves.toEqual(body);
   });
 
+  describe("the Workload Authorization Grant fields", () => {
+    const strictGet = <T>(schema: string, body: unknown) =>
+      client(body, true).request<T>({ method: "GET", path: "/v1/x", schema });
+
+    it("decodes them where the server sends them", async () => {
+      const decoded: [string, unknown][] = [
+        ["Application", { id: "a1", assertion_profile: "typed" }],
+        [
+          "ApplicationIdp",
+          {
+            id: "i1",
+            grant_profile: "wag",
+            tenant_claim: "tid",
+            tenant_value: "acme",
+            required_claims: { azp: "agent" },
+          },
+        ],
+        [
+          "Connector",
+          {
+            id: "c1",
+            auth_mode: "workload_grant",
+            assertion_audience: "https://as.example.com",
+            assertion_algorithm: "ML-DSA-65",
+          },
+        ],
+      ];
+      for (const [schema, body] of decoded)
+        await expect(strictGet(schema, body)).resolves.toEqual(body);
+    });
+
+    it("decodes them null, and a response from a server that predates them", async () => {
+      const decoded: [string, unknown][] = [
+        ["Application", { id: "a1", name: "app" }],
+        ["ApplicationIdp", { id: "i1", issuer: "https://idp" }],
+        ["Connector", { id: "c1", auth_mode: "static" }],
+        ["Application", { id: "a1", assertion_profile: null }],
+        [
+          "ApplicationIdp",
+          {
+            id: "i1",
+            grant_profile: null,
+            tenant_claim: null,
+            tenant_value: null,
+            required_claims: null,
+          },
+        ],
+        ["Connector", { id: "c1", assertion_algorithm: null }],
+      ];
+      for (const [schema, body] of decoded)
+        await expect(strictGet(schema, body)).resolves.toEqual(body);
+    });
+  });
+
   it("leaves a request that names no schema alone", async () => {
     const http = client({ anything: 1 }, true);
     await expect(
