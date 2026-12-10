@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.59.0](https://github.com/introspection-org/introspection-js-sdk/compare/aauth-access-server-v0.58.0...aauth-access-server-v0.59.0) (2026-12-10)
+
+
+### Miscellaneous Chores
+
+* **aauth-access-server:** Synchronize aauth versions
+
 ## [0.58.0](https://github.com/introspection-org/introspection-js-sdk/compare/aauth-access-server-v0.57.2...aauth-access-server-v0.58.0) (2026-12-06)
 
 
