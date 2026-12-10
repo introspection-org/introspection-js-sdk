@@ -203,8 +203,6 @@ export interface ConnectorUpdateParams {
   status?: ConnectorStatus;
   metadata?: Record<string, unknown>;
   webhook_url?: string;
-  assertion_audience?: string;
-  assertion_algorithm?: AssertionAlgorithm;
   /** Write-only; omit to leave the stored secret unchanged. */
   client_secret?: string;
   /** Write-only; omit to leave the stored secret unchanged. */
