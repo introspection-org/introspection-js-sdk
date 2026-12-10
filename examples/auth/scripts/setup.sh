@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# `pnpm run setup:apps`: create the applications this example needs on the
+# stack `introspection login` chose (local or hosted) and write .env.local.
+#
+#   1. a service_account application and a client secret, which the broker
+#      uses in every mode
+#   2. a jwks application for the Workload Authorization Grant (/workload),
+#      with this app registered as its workload platform
+#   3. a stable WAG_PLATFORM_PRIVATE_JWK, so a restart keeps the key the
+#      Control Plane has cached
+#
+# Re-running reuses the applications by name. It refuses to replace an
+# existing .env.local without --force; with --force it updates that file in
+# place, keeping its other values, its client secret when the service account
+# is unchanged, and its signing key.
+#
+# Options:
+#   --platform-issuer URL  WAG_PLATFORM_ISSUER (default
+#                          http://localhost:3200/api/workload; use
+#                          http://host.docker.internal:3200/api/workload when
+#                          the Control Plane runs in Docker). WAG_AS_ISSUER
+#                          takes the same host, at /api/wag
+#   --project SLUG_OR_ID   the project (default: the one from `introspection login`)
+#   --url URL              the Control Plane (default: the one from login, or
+#                          INTROSPECTION_API_BASE_URL)
+#   --force                update an existing .env.local
+set -euo pipefail
+
+SA_NAME="Auth example service account"
+WAG_NAME="Auth example workload platform"
+ENV_FILE=.env.local
+PLATFORM_ISSUER=http://localhost:3200/api/workload
+PROJECT=
+FORCE=
+
+say() { printf '==> %s\n' "$*" >&2; }
+fail() {
+  printf 'error: %s\n' "$*" >&2
+  exit 1
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --platform-issuer) PLATFORM_ISSUER="${2:?--platform-issuer needs a URL}"; shift 2 ;;
+    --project | -p) PROJECT="${2:?--project needs a slug or id}"; shift 2 ;;
+    --url) export INTROSPECTION_API_BASE_URL="${2:?--url needs a URL}"; shift 2 ;;
+    --force | -f) FORCE=1; shift ;;
+    -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
+    *) fail "unknown option $1 (see --help)" ;;
+  esac
+done
+PLATFORM_ISSUER="${PLATFORM_ISSUER%/}"
+AS_ISSUER="${PLATFORM_ISSUER%/api/workload}/api/wag"
+cd "$(dirname "$0")/.."
+
+command -v introspection >/dev/null 2>&1 ||
+  fail "the introspection CLI is not installed: npm install -g @introspection-ai/cli"
+command -v jq >/dev/null 2>&1 || fail "jq is not installed (https://jqlang.org/download/)"
+command -v node >/dev/null 2>&1 || fail "node is not installed"
+
+if [ -e "$ENV_FILE" ] && [ -z "$FORCE" ]; then
+  fail "$ENV_FILE exists; re-run with --force to update it in place"
+fi
+
+# `whoami` exits non-zero on an expired session but still prints its JSON.
+whoami="$(introspection whoami -o json 2>/dev/null || true)"
+[ "$(jq -r '.logged_in // false' <<<"$whoami" 2>/dev/null)" = true ] ||
+  fail "not logged in: run \`introspection login\`"
+[ "$(jq -r '.session_status // ""' <<<"$whoami")" = active ] ||
+  fail "the Introspection session has expired: run \`introspection login\`"
+
+CP_URL="${INTROSPECTION_API_BASE_URL:-$(jq -r '.cp_url' <<<"$whoami")}"
+CP_URL="${CP_URL%/}"
+PROJECT="${PROJECT:-$(jq -r '.project_id // empty' <<<"$whoami")}"
+[ -n "$PROJECT" ] || fail "the login selected no project: pass --project <slug-or-id>"
+
+case "$CP_URL" in
+  http://localhost:8000 | http://127.0.0.1:8000) DP_URL="${CP_URL%:8000}:8002" ;;
+  *) DP_URL= ;;
+esac
+say "Control Plane $CP_URL, project $PROJECT"
+
+apps="$(introspection applications list --project "$PROJECT" -o json)"
+find_app() {
+  jq -c --arg name "$1" --arg type "$2" \
+    '[(if type == "array" then . else .records end)[]
+      | select(.name == $name and .application_type == $type and .revoked_at == null)][0] // empty' \
+    <<<"$apps"
+}
+ensure_app() {
+  local name="$1" type="$2" cli_type="$3" app
+  app="$(find_app "$name" "$type")"
+  if [ -n "$app" ]; then
+    say "reusing $type application \"$name\""
+  else
+    say "creating $type application \"$name\""
+    app="$(introspection applications create --type "$cli_type" --name "$name" \
+      --project "$PROJECT" -o json)"
+  fi
+  printf '%s' "$app"
+}
+
+# A value already in .env.local, without the quotes this script writes.
+existing() {
+  [ -f "$ENV_FILE" ] || return 0
+  sed -n "s/^$1=//p" "$ENV_FILE" | tail -n 1 | sed "s/^'\(.*\)'\$/\1/"
+}
+
+sa="$(ensure_app "$SA_NAME" service_account service-account)"
+SA_ID="$(jq -r '.id' <<<"$sa")"
+SA_CLIENT_ID="$(jq -r '.client_id' <<<"$sa")"
+SA_SECRET="$(existing INTROSPECTION_SERVICE_ACCOUNT_CLIENT_SECRET)"
+if [ "$(existing INTROSPECTION_SERVICE_ACCOUNT_CLIENT_ID)" != "$SA_CLIENT_ID" ] ||
+  [ -z "$SA_SECRET" ] || [[ "$SA_SECRET" == *xxxx* ]]; then
+  say "minting a client secret for \"$SA_NAME\""
+  SA_SECRET="$(introspection applications secrets create --app "$SA_ID" \
+    --name auth-example -o json | jq -r '.secret // empty')"
+  [ -n "$SA_SECRET" ] || fail "the CLI returned no secret for application $SA_ID"
+fi
+
+wag="$(ensure_app "$WAG_NAME" jwks jwks)"
+WAG_ID="$(jq -r '.id' <<<"$wag")"
+WAG_CLIENT_ID="$(jq -r '.client_id' <<<"$wag")"
+if [ "$(jq -r '.assertion_profile // ""' <<<"$wag")" != typed ]; then
+  say "warning: \"$WAG_NAME\" is not a typed application, so the Control Plane will refuse a WAG registration on it; delete it and re-run"
+fi
+
+WAG_REGISTERED=
+idps="$(introspection applications idps list --app "$WAG_ID" -o json)"
+if jq -e --arg iss "$PLATFORM_ISSUER" \
+  'any((if type == "array" then . else .records end)[];
+       .issuer == $iss and .grant_profile == "wag" and .disabled_at == null)' \
+  <<<"$idps" >/dev/null; then
+  say "$PLATFORM_ISSUER is already registered as the workload platform"
+  WAG_REGISTERED=1
+elif grep -q -- '--grant-profile' <<<"$(introspection applications idps create --help 2>/dev/null || true)"; then
+  say "registering $PLATFORM_ISSUER as the workload platform"
+  introspection applications idps create --app "$WAG_ID" --issuer "$PLATFORM_ISSUER" \
+    --grant-profile wag -o json >/dev/null
+  WAG_REGISTERED=1
+fi
+
+WAG_JWK="$(existing WAG_PLATFORM_PRIVATE_JWK)"
+if [ -z "$WAG_JWK" ]; then
+  WAG_JWK="$(node --input-type=module -e '
+    const { privateKey } = await crypto.subtle.generateKey(
+      { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const { kty, crv, x, y, d } = await crypto.subtle.exportKey("jwk", privateKey);
+    process.stdout.write(JSON.stringify({ kty, crv, x, y, d }));
+  ')"
+fi
+
+trap 'rm -f "$ENV_FILE.tmp" "$ENV_FILE.tmp.next"' EXIT
+umask 077
+if [ -f "$ENV_FILE" ]; then cat "$ENV_FILE"; else cat .env.example; fi >"$ENV_FILE.tmp"
+# Replaces KEY=… (or a commented `# KEY=`) in place, or appends it.
+set_env() {
+  KEY="$1" VALUE="$2" awk '
+    BEGIN { key = ENVIRON["KEY"]; line = key "=" ENVIRON["VALUE"] }
+    !done && ($0 ~ "^" key "=" || $0 ~ "^# *" key "=") { print line; done = 1; next }
+    { print }
+    END { if (!done) print line }
+  ' "$ENV_FILE.tmp" >"$ENV_FILE.tmp.next"
+  mv "$ENV_FILE.tmp.next" "$ENV_FILE.tmp"
+}
+unset_env() {
+  KEY="$1" awk '$0 ~ "^" ENVIRON["KEY"] "=" { print "# " $0; next } { print }' \
+    "$ENV_FILE.tmp" >"$ENV_FILE.tmp.next"
+  mv "$ENV_FILE.tmp.next" "$ENV_FILE.tmp"
+}
+
+set_env NEXT_PUBLIC_INTROSPECTION_PROJECT "$PROJECT"
+set_env NEXT_PUBLIC_INTROSPECTION_CP_URL "$CP_URL"
+if [ -n "$DP_URL" ]; then set_env INTROSPECTION_DP_URL "$DP_URL"; else unset_env INTROSPECTION_DP_URL; fi
+set_env INTROSPECTION_SERVICE_ACCOUNT_CLIENT_ID "$SA_CLIENT_ID"
+set_env INTROSPECTION_SERVICE_ACCOUNT_CLIENT_SECRET "$SA_SECRET"
+set_env WAG_AS_ISSUER "$AS_ISSUER"
+set_env WAG_TRUSTED_ISSUERS "$CP_URL/v1/applications/$WAG_CLIENT_ID"
+set_env WAG_PLATFORM_ISSUER "$PLATFORM_ISSUER"
+set_env WAG_CLIENT_ID "$WAG_CLIENT_ID"
+set_env WAG_PLATFORM_PRIVATE_JWK "'$WAG_JWK'"
+mv "$ENV_FILE.tmp" "$ENV_FILE"
+
+say "wrote $(pwd)/$ENV_FILE (the client secret is in it, not printed here)"
+
+if [ -z "$WAG_REGISTERED" ]; then
+  cat >&2 <<EOF
+
+This CLI cannot register a workload platform yet (no \`idps create --grant-profile\`).
+Signed in to the Introspection web app, run this in its browser devtools console:
+
+  await fetch("$CP_URL/v1/applications/$WAG_ID/idps", {method:"POST", credentials:"include", headers:{"content-type":"application/json"}, body: JSON.stringify({issuer:"$PLATFORM_ISSUER", grant_profile:"wag"})}).then(r=>r.json())
+EOF
+fi
+
+cat >&2 <<EOF
+
+Next: pnpm dev, then open http://localhost:3200/service-account or /workload.
+The /spa, /jwks (federated Supabase sign-in) and MCP/RLS modes need your own
+IdP and are left as .env.example has them: see README.md.
+EOF
