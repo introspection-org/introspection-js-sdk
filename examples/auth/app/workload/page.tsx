@@ -46,12 +46,14 @@ export default function WorkloadPage() {
         "info",
         "Signing a Workload Authorization Grant and exchanging it at the Control Plane (server-side) …",
       );
-      const { token, runtimeId, dpUrl, scope } = await workloadSession({
-        agent: agent.trim() || "agent/demo",
-      });
+      const { token, runtimeId, runtime, dpUrl, scope } = await workloadSession(
+        {
+          agent: agent.trim() || "agent/demo",
+        },
+      );
       append(
         "ok",
-        `   ✓ token minted (scope: ${scope ?? "—"}) + runtime ${runtimeId.slice(0, 8)}… resolved`,
+        `   ✓ token minted (scope: ${scope ?? "—"}) + runtime ${runtime ?? ""} (${runtimeId.slice(0, 8)}…) resolved`,
       );
       socketRef.current = await runTaskWithToken(dpUrl, {
         token,

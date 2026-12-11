@@ -24,6 +24,13 @@
 #                          and ENTERPRISE_IDP_ISSUER take the same host, at
 #                          /api/wag and /api/enterprise
 #   --project SLUG_OR_ID   the project (default: the one from `introspection login`)
+#   --runtime SLUG         INTROSPECTION_RUNTIME, the runtime every mode but /workload runs
+#                          (default: the current value, else coding-agent, else the
+#                          project's only runtime that is not WAG_RUNTIME)
+#   --wag-runtime SLUG     WAG_RUNTIME, the runtime /workload runs: its `partner`
+#                          MCP binding uses the workload_grant connector (default:
+#                          the current value, else wag-partner-agent if the project
+#                          has it; unset, /workload runs INTROSPECTION_RUNTIME)
 #   --url URL              the Control Plane (default: the one from login, or
 #                          INTROSPECTION_API_BASE_URL)
 #   --force                update an existing .env.local
@@ -36,6 +43,9 @@ ENV_FILE=.env.local
 PLATFORM_ISSUER=http://localhost:3200/api/workload
 PROJECT=
 FORCE=
+RUNTIME_ARG=
+WAG_RUNTIME_ARG=
+WAG_RUNTIME_DEFAULT=wag-partner-agent
 
 say() { printf '==> %s\n' "$*" >&2; }
 fail() {
@@ -46,6 +56,8 @@ fail() {
 while [ $# -gt 0 ]; do
   case "$1" in
     --platform-issuer) PLATFORM_ISSUER="${2:?--platform-issuer needs a URL}"; shift 2 ;;
+    --runtime) RUNTIME_ARG="${2:?--runtime needs a slug}"; shift 2 ;;
+    --wag-runtime) WAG_RUNTIME_ARG="${2:?--wag-runtime needs a slug}"; shift 2 ;;
     --project | -p) PROJECT="${2:?--project needs a slug or id}"; shift 2 ;;
     --url) export INTROSPECTION_API_BASE_URL="${2:?--url needs a URL}"; shift 2 ;;
     --force | -f) FORCE=1; shift ;;
@@ -172,20 +184,38 @@ if ! curl -fsS "$CP_URL/.well-known/oauth-protected-resource" >/dev/null 2>&1; t
   say "warning: $CP_URL serves no MCP resource, so its ID-JAG grant is off and /idjag will say so; a local Control Plane enables it with MCP_RESOURCE_ID"
 fi
 
-# The broker resolves INTRO_RUNTIME (default coding-agent) by slug; keep it only
-# if this project has that runtime, else take the project's only one.
-RUNTIME="$(existing INTRO_RUNTIME)"
-RUNTIME="${RUNTIME:-coding-agent}"
+# The broker resolves both runtimes by slug. WAG_RUNTIME is the one whose
+# `partner` binding is the workload-grant connector; INTROSPECTION_RUNTIME serves every
+# other mode, so it is never the WAG runtime.
 runtimes="$(introspection runtimes list --project "$PROJECT" -o json |
-  jq -r '(if type == "array" then . else .records end)[].slug')"
-if ! grep -qxF -- "$RUNTIME" <<<"$runtimes"; then
-  if [ "$(grep -c . <<<"$runtimes")" = 1 ]; then
-    say "this project has no runtime \"$RUNTIME\"; using its only one, \"$runtimes\""
-    RUNTIME="$runtimes"
+  jq -r '(if type == "array" then . else .records end)[].slug' | sort -u)"
+has_runtime() { grep -qxF -- "$1" <<<"$runtimes"; }
+
+WAG_RUNTIME="${WAG_RUNTIME_ARG:-$(existing WAG_RUNTIME)}"
+if [ -z "$WAG_RUNTIME" ] && has_runtime "$WAG_RUNTIME_DEFAULT"; then
+  WAG_RUNTIME="$WAG_RUNTIME_DEFAULT"
+fi
+if [ -n "$WAG_RUNTIME" ] && ! has_runtime "$WAG_RUNTIME"; then
+  say "warning: this project has no runtime \"$WAG_RUNTIME\" for WAG_RUNTIME; /workload will fail until it does"
+fi
+
+RUNTIME="${RUNTIME_ARG:-$(existing INTROSPECTION_RUNTIME)}"
+if [ -z "$RUNTIME_ARG" ] && { [ -z "$RUNTIME" ] || [ "$RUNTIME" = "$WAG_RUNTIME" ] || ! has_runtime "$RUNTIME"; }; then
+  others="$(grep -vxF -- "${WAG_RUNTIME:-}" <<<"$runtimes" || true)"
+  if has_runtime coding-agent && [ "$WAG_RUNTIME" != coding-agent ]; then
+    RUNTIME=coding-agent
+  elif [ "$(grep -c . <<<"$others")" = 1 ]; then
+    RUNTIME="$others"
+  elif [ -n "$RUNTIME" ] && [ "$RUNTIME" != "$WAG_RUNTIME" ]; then
+    :
   else
-    say "warning: this project has no runtime \"$RUNTIME\"; set INTRO_RUNTIME in $ENV_FILE to one of: $(tr '\n' ' ' <<<"$runtimes")"
+    say "warning: pick INTROSPECTION_RUNTIME with --runtime, one of: $(tr '\n' ' ' <<<"$others")"
+    RUNTIME="${RUNTIME:-coding-agent}"
   fi
 fi
+[ -z "$RUNTIME_ARG" ] && ! has_runtime "$RUNTIME" &&
+  say "warning: this project has no runtime \"$RUNTIME\"; set INTROSPECTION_RUNTIME with --runtime"
+say "INTROSPECTION_RUNTIME=$RUNTIME, WAG_RUNTIME=${WAG_RUNTIME:-(unset: /workload runs INTROSPECTION_RUNTIME)}"
 
 new_jwk() {
   node --input-type=module -e '
@@ -222,7 +252,8 @@ unset_env() {
 set_env NEXT_PUBLIC_INTROSPECTION_PROJECT "$PROJECT"
 set_env NEXT_PUBLIC_INTROSPECTION_CP_URL "$CP_URL"
 if [ -n "$DP_URL" ]; then set_env INTROSPECTION_DP_URL "$DP_URL"; else unset_env INTROSPECTION_DP_URL; fi
-set_env INTRO_RUNTIME "$RUNTIME"
+set_env INTROSPECTION_RUNTIME "$RUNTIME"
+if [ -n "$WAG_RUNTIME" ]; then set_env WAG_RUNTIME "$WAG_RUNTIME"; else unset_env WAG_RUNTIME; fi
 set_env INTROSPECTION_SERVICE_ACCOUNT_CLIENT_ID "$SA_CLIENT_ID"
 set_env INTROSPECTION_SERVICE_ACCOUNT_CLIENT_SECRET "$SA_SECRET"
 set_env WAG_AS_ISSUER "$AS_ISSUER"

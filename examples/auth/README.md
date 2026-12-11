@@ -99,7 +99,11 @@ It reads the Control Plane URL and project from `introspection whoami`, then:
 - generates `WAG_PLATFORM_PRIVATE_JWK`, so restarts keep the key the Control
   Plane has cached;
 - sets `NEXT_PUBLIC_INTROSPECTION_PROJECT`, `NEXT_PUBLIC_INTROSPECTION_CP_URL`
-  and, for a local Control Plane on `:8000`, `INTROSPECTION_DP_URL` (`:8002`).
+  and, for a local Control Plane on `:8000`, `INTROSPECTION_DP_URL` (`:8002`);
+- picks two runtimes: `WAG_RUNTIME`, the one `/workload` runs, whose `partner`
+  MCP binding uses the `workload_grant` connector (`wag-partner-agent` if the
+  project has it), and `INTROSPECTION_RUNTIME` for every other mode, never the
+  WAG runtime. `--runtime` and `--wag-runtime` choose them instead.
 
 The secret goes into `.env.local` (mode `600`) and is never printed. A rerun
 reuses the applications by name; it leaves an existing `.env.local` alone

@@ -55,7 +55,16 @@ export function spaClientId(): string {
  * sample runtime slug.
  */
 export function runtime(): string {
-  return process.env.INTRO_RUNTIME || "coding-agent";
+  return process.env.INTROSPECTION_RUNTIME || "coding-agent";
+}
+
+/**
+ * The runtime `/workload` runs: one whose `partner` MCP binding uses the
+ * `workload_grant` connector, so the platform calls the partner as the runtime.
+ * Falls back to {@link runtime}.
+ */
+export function wagRuntime(): string {
+  return process.env.WAG_RUNTIME || runtime();
 }
 
 /**

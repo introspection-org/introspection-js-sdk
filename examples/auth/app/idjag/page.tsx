@@ -21,8 +21,8 @@ import {
  */
 export default function IdJagPage() {
   const [prompt, setPrompt] = useState(
-    "Use the partner MCP to remember that my favorite color is teal, " +
-      "then read it back to me.",
+    "Run `introspection whoami` and tell me exactly which member you are " +
+      "acting as: its id and member type. Do nothing else.",
   );
   const [user, setUser] = useState("alice");
   const [running, setRunning] = useState(false);
@@ -46,12 +46,12 @@ export default function IdJagPage() {
         "info",
         "Signing an ID-JAG for the person and exchanging it at the Control Plane (server-side) …",
       );
-      const { token, runtimeId, dpUrl, scope } = await idJagSession({
+      const { token, runtimeId, runtime, dpUrl, scope } = await idJagSession({
         user: user.trim() || "alice",
       });
       append(
         "ok",
-        `   ✓ token minted (scope: ${scope ?? "—"}) + runtime ${runtimeId.slice(0, 8)}… resolved`,
+        `   ✓ token minted (scope: ${scope ?? "—"}) + runtime ${runtime ?? ""} (${runtimeId.slice(0, 8)}…) resolved`,
       );
       socketRef.current = await runTaskWithToken(dpUrl, {
         token,

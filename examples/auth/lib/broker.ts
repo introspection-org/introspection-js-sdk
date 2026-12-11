@@ -24,7 +24,9 @@ import {
  * wall keeps those off CP routes) and never the browser. The id changes when
  * the runtime is re-deployed, so it is resolved fresh on every session.
  */
-export async function resolveRuntimeId(): Promise<string> {
+export async function resolveRuntimeId(
+  slug: string = runtime(),
+): Promise<string> {
   const { clientId, clientSecret } = serviceAccountCreds();
   const { access_token } = await serviceAccountToken({
     clientId,
@@ -36,7 +38,7 @@ export async function resolveRuntimeId(): Promise<string> {
     token: access_token,
     advanced: { baseApiUrl: controlPlaneUrl() },
   });
-  return (await cp.runtimes.resolve(runtime())).id;
+  return (await cp.runtimes.resolve(slug)).id;
 }
 
 /** The CP resolves the project's DP URL onto the token response (like the CLI login). */

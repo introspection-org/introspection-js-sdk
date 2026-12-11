@@ -8,7 +8,7 @@ import type { OAuthToken } from "@introspection-sdk/introspection-node";
 import { NextResponse } from "next/server";
 
 import { dpUrlOrThrow, resolveRuntimeId } from "@/lib/broker";
-import { controlPlaneUrl, project } from "@/lib/config";
+import { controlPlaneUrl, project, runtime } from "@/lib/config";
 import { introspectionResource, signIdJag } from "@/lib/idjag";
 import { GRANT_TYPE_JWT_BEARER } from "@/lib/wag";
 
@@ -71,6 +71,7 @@ export async function POST(request: Request) {
     const token = (await response.json()) as OAuthToken;
     return NextResponse.json({
       token: token.access_token,
+      runtime: runtime(),
       runtimeId: await resolveRuntimeId(),
       dpUrl: dpUrlOrThrow(token),
       scope: token.scope,
