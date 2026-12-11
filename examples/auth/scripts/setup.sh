@@ -279,14 +279,21 @@ if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_KEY" ]; then
   SUPABASE_APP_ID="$(jq -r '.id' <<<"$supabase_app")"
   FEDERATED_CLIENT_ID="$(jq -r '.client_id' <<<"$supabase_app")"
   idps="$(introspection applications idps list --app "$SUPABASE_APP_ID" -o json)"
+  # A Supabase access token's audience is `authenticated`, which the
+  # token exchange requires the registration to name.
   if jq -e --arg iss "$SUPABASE_ISSUER" \
-    'any((if type == "array" then . else .records end)[]; .issuer == $iss and .disabled_at == null)' \
+    'any((if type == "array" then . else .records end)[];
+         .issuer == $iss and .idp_provider == "supabase" and .disabled_at == null)' \
     <<<"$idps" >/dev/null; then
     say "$SUPABASE_ISSUER is already registered for /jwks"
   else
+    for stale in $(jq -r '(if type == "array" then . else .records end)[]
+        | select(.disabled_at == null and .idp_provider != "supabase") | .id' <<<"$idps"); do
+      introspection applications idps delete --app "$SUPABASE_APP_ID" --idp "$stale" --yes >/dev/null
+    done
     say "registering $SUPABASE_ISSUER for /jwks"
-    introspection applications idps create --app "$SUPABASE_APP_ID" --issuer "$SUPABASE_ISSUER" \
-      -o json >/dev/null
+    introspection applications idps create --app "$SUPABASE_APP_ID" --provider supabase \
+      --issuer "$SUPABASE_ISSUER" --audience-client-id authenticated -o json >/dev/null
   fi
 elif [ -n "$SUPABASE" ]; then
   say "skipping /jwks: no Supabase URL and publishable key"
