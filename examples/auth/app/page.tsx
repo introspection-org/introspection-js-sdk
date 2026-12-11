@@ -30,9 +30,9 @@ const MODES: {
     hint: "client_credentials with a server-side secret — machine token, no identity",
   },
   {
-    href: "/workload",
+    href: "/wag",
     who: "You run your own agents and vouch for them (a workload platform)",
-    name: "Workload grant",
+    name: "WAG",
     hint: "typed application + WAG registration — your platform signs a Workload Authorization Grant per agent",
   },
   {

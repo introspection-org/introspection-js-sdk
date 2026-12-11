@@ -68,7 +68,7 @@ reaches every MCP server that way. Against a local stack, `pnpm dev` serves
 `make dev-local-mcp` in introspection-cloud has the egress trust it. The key and the replay set live in memory, so a
 multi-instance deployment needs a persistent key and a shared replay store.
 
-## B. The partner's agent calls the platform (`/workload`)
+## B. The partner's agent calls the platform (`/wag`)
 
 Here the sample is the workload platform: `POST /api/workload/token` signs a WAG
 (`iss: WAG_PLATFORM_ISSUER`, `sub` from the request's `agent`, default
@@ -81,7 +81,7 @@ project from the application. The CP verifies the WAG against
 `/api/workload/.well-known/jwks.json`, and returns
 `{access_token, token_type, expires_in, scope, dp_url}`: a project-scoped Data
 Plane token whose member is the application's agent member. The agent's WAG
-`sub` is recorded in the CP audit trail. The `/workload` page runs a task with
+`sub` is recorded in the CP audit trail. The `/wag` page runs a task with
 it like the other modes.
 
 The signing key is generated at startup unless `WAG_PLATFORM_PRIVATE_JWK` holds
@@ -113,7 +113,7 @@ with that value) and `required_claims`. Set `WAG_CLIENT_ID` to the application's
 
 ## The WAG runtime
 
-`/workload` runs `WAG_RUNTIME` (default `wag-partner-agent`): a runtime whose
+`/wag` runs `WAG_RUNTIME` (default `wag-partner-agent`): a runtime whose
 `partner` MCP server is this app's `/api/mcp`, reached through a
 `workload_grant` connector signed by "Auth example workload platform". Create it
 once per project, with `HOST` your tunnel host:

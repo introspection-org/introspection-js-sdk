@@ -4,7 +4,7 @@
 #
 #   1. a service_account application and a client secret, which the broker
 #      uses in every mode
-#   2. a jwks application for the Workload Authorization Grant (/workload),
+#   2. a jwks application for the Workload Authorization Grant (/wag),
 #      with this app registered as its workload platform
 #   3. a jwks application for the ID-JAG mode (/idjag), with this app
 #      registered as its enterprise identity provider
@@ -32,13 +32,13 @@
 #                          WAG_AS_ISSUER and ENTERPRISE_IDP_ISSUER take the same
 #                          host, at /api/wag and /api/enterprise
 #   --project SLUG_OR_ID   the project (default: the one from `introspection login`)
-#   --runtime SLUG         INTROSPECTION_RUNTIME, the runtime every mode but /workload runs
+#   --runtime SLUG         INTROSPECTION_RUNTIME, the runtime every mode but /wag runs
 #                          (default: the current value, else coding-agent, else the
 #                          project's only runtime that is not WAG_RUNTIME)
-#   --wag-runtime SLUG     WAG_RUNTIME, the runtime /workload runs: its `partner`
+#   --wag-runtime SLUG     WAG_RUNTIME, the runtime /wag runs: its `partner`
 #                          MCP binding uses the workload_grant connector (default:
 #                          the current value, else wag-partner-agent if the project
-#                          has it; unset, /workload runs INTROSPECTION_RUNTIME)
+#                          has it; unset, /wag runs INTROSPECTION_RUNTIME)
 #   --url URL              the Control Plane (default: the one from login, or
 #                          INTROSPECTION_API_BASE_URL)
 #   --mcp-url URL          MCP_SERVER_URL, the partner MCP a runtime binds
@@ -231,7 +231,7 @@ if [ -z "$WAG_RUNTIME" ] && has_runtime "$WAG_RUNTIME_DEFAULT"; then
   WAG_RUNTIME="$WAG_RUNTIME_DEFAULT"
 fi
 if [ -n "$WAG_RUNTIME" ] && ! has_runtime "$WAG_RUNTIME"; then
-  say "warning: this project has no runtime \"$WAG_RUNTIME\" for WAG_RUNTIME; /workload will fail until it does"
+  say "warning: this project has no runtime \"$WAG_RUNTIME\" for WAG_RUNTIME; /wag will fail until it does"
 fi
 
 RUNTIME="${RUNTIME_ARG:-$(existing INTROSPECTION_RUNTIME)}"
@@ -250,7 +250,7 @@ if [ -z "$RUNTIME_ARG" ] && { [ -z "$RUNTIME" ] || [ "$RUNTIME" = "$WAG_RUNTIME"
 fi
 [ -z "$RUNTIME_ARG" ] && ! has_runtime "$RUNTIME" &&
   say "warning: this project has no runtime \"$RUNTIME\"; set INTROSPECTION_RUNTIME with --runtime"
-say "INTROSPECTION_RUNTIME=$RUNTIME, WAG_RUNTIME=${WAG_RUNTIME:-(unset: /workload runs INTROSPECTION_RUNTIME)}"
+say "INTROSPECTION_RUNTIME=$RUNTIME, WAG_RUNTIME=${WAG_RUNTIME:-(unset: /wag runs INTROSPECTION_RUNTIME)}"
 
 new_jwk() {
   node --input-type=module -e '
@@ -336,7 +336,7 @@ fi
 
 cat >&2 <<EOF
 
-Next: pnpm dev, then open http://localhost:3200/service-account, /workload or /idjag.
+Next: pnpm dev, then open http://localhost:3200/service-account, /wag or /idjag.
 The /spa, /jwks (federated Supabase sign-in) and MCP/RLS modes need your own
 IdP and are left as .env.example has them: see README.md.
 EOF

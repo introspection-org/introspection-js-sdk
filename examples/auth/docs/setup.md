@@ -12,7 +12,7 @@ It reads the Control Plane URL and project from `introspection whoami`, then:
   (`WAG_CLIENT_ID`, and `WAG_TRUSTED_ISSUERS` as
   `{CP}/v1/applications/{client_id}`), and registers this app as its workload
   platform with `introspection applications idps create --grant-profile wag`
-  (see [Workload Authorization Grant](workload-authorization-grant.md); the flag
+  (see [Workload Authorization Grant](wag.md); the flag
   ships in the CLI release that follows introspection-sdk 0.61.0). A CLI
   without `--grant-profile` gets a `fetch` to paste into the browser console
   of the Introspection web app instead;
@@ -20,7 +20,7 @@ It reads the Control Plane URL and project from `introspection whoami`, then:
   Plane has cached;
 - sets `NEXT_PUBLIC_INTROSPECTION_PROJECT`, `NEXT_PUBLIC_INTROSPECTION_CP_URL`
   and, for a local Control Plane on `:8000`, `INTROSPECTION_DP_URL` (`:8002`);
-- picks two runtimes: `WAG_RUNTIME`, the one `/workload` runs, whose `partner`
+- picks two runtimes: `WAG_RUNTIME`, the one `/wag` runs, whose `partner`
   MCP binding uses the `workload_grant` connector (`wag-partner-agent` if the
   project has it), and `INTROSPECTION_RUNTIME` for every other mode, never the
   WAG runtime. `--runtime` and `--wag-runtime` choose them instead.
