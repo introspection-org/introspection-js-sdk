@@ -113,6 +113,24 @@ signing key. `--platform-issuer URL` changes `WAG_PLATFORM_ISSUER` (and
 `http://host.docker.internal:3200/api/workload`. `--project` and `--url`
 override what the login chose; `--help` lists the options.
 
+### Against the hosted platform
+
+The Control Plane fetches this app's signing keys from its issuers
+(`/api/workload`, `/api/enterprise`) and calls its WAG token endpoint
+(`/api/wag`), and a sandbox calls its MCP server (`/api/mcp`). Against the
+hosted platform, all of them must be on public HTTPS, so deploy the app or
+tunnel to `pnpm dev`, and pass that host to setup:
+
+```bash
+cloudflared tunnel --url http://localhost:3200   # prints https://<name>.trycloudflare.com
+scripts/setup.sh --platform-issuer https://<name>.trycloudflare.com/api/workload
+```
+
+The script refuses a `localhost` issuer against a hosted Control Plane, and sets
+`MCP_SERVER_URL` to that host's `/api/mcp` (`--mcp-url` overrides it). A quick
+tunnel's host changes on every start: rerun setup with `--force` after a restart,
+since the issuers are registered by URL.
+
 The `/spa`, `/jwks` (federated Supabase sign-in) and MCP/RLS modes need your
 own IdP, so the script leaves their variables as `.env.example` has them: set
 them up with the manual steps below.

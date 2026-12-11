@@ -18,7 +18,9 @@
 #
 # Options:
 #   --platform-issuer URL  WAG_PLATFORM_ISSUER (default
-#                          http://localhost:3200/api/workload; use
+#                          http://localhost:3200/api/workload, which only a
+#                          local Control Plane reaches: against the hosted
+#                          platform, this app's public HTTPS host; use
 #                          http://host.docker.internal:3200/api/workload when
 #                          the Control Plane runs in Docker). WAG_AS_ISSUER
 #                          and ENTERPRISE_IDP_ISSUER take the same host, at
@@ -33,11 +35,15 @@
 #                          has it; unset, /workload runs INTROSPECTION_RUNTIME)
 #   --url URL              the Control Plane (default: the one from login, or
 #                          INTROSPECTION_API_BASE_URL)
+#   --mcp-url URL          MCP_SERVER_URL, the partner MCP a runtime binds (default,
+#                          against a hosted Control Plane: the issuer host's
+#                          /api/mcp, which must be public HTTPS, such as a tunnel)
 #   --cloud-dir DIR        an introspection-cloud checkout (default
 #                          ../../../introspection-cloud): when it holds
 #                          generated/emulate/mcp-tls.{crt,key} (make
-#                          dev-local-mcp), `pnpm dev` serves /api/mcp over TLS
-#                          on :3443 with them and MCP_SERVER_URL names it
+#                          dev-local-mcp) and the Control Plane is local, `pnpm dev`
+#                          serves /api/mcp over TLS on :3443 with them and
+#                          MCP_SERVER_URL names it
 #   --force                update an existing .env.local
 set -euo pipefail
 
@@ -49,6 +55,7 @@ PLATFORM_ISSUER=http://localhost:3200/api/workload
 PROJECT=
 FORCE=
 CLOUD_DIR=../../../introspection-cloud
+MCP_URL=
 RUNTIME_ARG=
 WAG_RUNTIME_ARG=
 WAG_RUNTIME_DEFAULT=wag-partner-agent
@@ -62,6 +69,7 @@ fail() {
 while [ $# -gt 0 ]; do
   case "$1" in
     --platform-issuer) PLATFORM_ISSUER="${2:?--platform-issuer needs a URL}"; shift 2 ;;
+    --mcp-url) MCP_URL="${2:?--mcp-url needs a URL}"; shift 2 ;;
     --cloud-dir) CLOUD_DIR="${2:?--cloud-dir needs a directory}"; shift 2 ;;
     --runtime) RUNTIME_ARG="${2:?--runtime needs a slug}"; shift 2 ;;
     --wag-runtime) WAG_RUNTIME_ARG="${2:?--wag-runtime needs a slug}"; shift 2 ;;
@@ -95,6 +103,15 @@ whoami="$(introspection whoami -o json 2>/dev/null || true)"
 
 CP_URL="${INTROSPECTION_API_BASE_URL:-$(jq -r '.cp_url' <<<"$whoami")}"
 CP_URL="${CP_URL%/}"
+# A hosted Control Plane fetches this app's keys from its issuers and a hosted
+# sandbox calls its MCP server, so both need this app on public HTTPS.
+case "$CP_URL" in
+  http://localhost* | http://127.0.0.1* | http://host.docker.internal*) LOCAL_CP=1 ;;
+  *) LOCAL_CP= ;;
+esac
+if [ -z "$LOCAL_CP" ] && [[ "$PLATFORM_ISSUER" != https://* ]]; then
+  fail "$CP_URL cannot reach $PLATFORM_ISSUER: serve this app on public HTTPS (deploy it, or run \`cloudflared tunnel --url http://localhost:3200\`) and pass --platform-issuer https://<that host>/api/workload"
+fi
 PROJECT="${PROJECT:-$(jq -r '.project_id // empty' <<<"$whoami")}"
 [ -n "$PROJECT" ] || fail "the login selected no project: pass --project <slug-or-id>"
 
@@ -266,7 +283,15 @@ set_env NEXT_PUBLIC_INTROSPECTION_CP_URL "$CP_URL"
 if [ -n "$DP_URL" ]; then set_env INTROSPECTION_DP_URL "$DP_URL"; else unset_env INTROSPECTION_DP_URL; fi
 set_env INTROSPECTION_RUNTIME "$RUNTIME"
 MCP_TLS_DIR="$CLOUD_DIR/generated/emulate"
-if [ -f "$MCP_TLS_DIR/mcp-tls.crt" ] && [ -f "$MCP_TLS_DIR/mcp-tls.key" ]; then
+if [ -n "$MCP_URL" ]; then
+  unset_env MCP_TLS_CERT
+  unset_env MCP_TLS_KEY
+  set_env MCP_SERVER_URL "$MCP_URL"
+elif [ -z "$LOCAL_CP" ]; then
+  unset_env MCP_TLS_CERT
+  unset_env MCP_TLS_KEY
+  set_env MCP_SERVER_URL "${PLATFORM_ISSUER%/api/workload}/api/mcp"
+elif [ -f "$MCP_TLS_DIR/mcp-tls.crt" ] && [ -f "$MCP_TLS_DIR/mcp-tls.key" ]; then
   MCP_TLS_DIR="$(cd "$MCP_TLS_DIR" && pwd)"
   set_env MCP_TLS_CERT "$MCP_TLS_DIR/mcp-tls.crt"
   set_env MCP_TLS_KEY "$MCP_TLS_DIR/mcp-tls.key"
