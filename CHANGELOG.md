@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.67.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.66.0...v0.67.0) (2026-12-11)
+
+
+### Features
+
+* **examples:** run the auth example against the hosted platform with pnpm tunnel and pnpm dev, and keep its README to how to try each mode ([#703](https://github.com/introspection-org/introspection-js-sdk/issues/703)) ([b6565f8](https://github.com/introspection-org/introspection-js-sdk/commit/b6565f831fa0b70162a4dd464da853f11ae71584))
+* **examples:** show the ID-JAG grant in the auth example ([#701](https://github.com/introspection-org/introspection-js-sdk/issues/701)) ([1b881da](https://github.com/introspection-org/introspection-js-sdk/commit/1b881da45b5f5b3759f25b2b297f9e7276937a1e))
+
+
+### Bug Fixes
+
+* **examples:** set up the auth example against the hosted platform, not only a local stack ([11fbd25](https://github.com/introspection-org/introspection-js-sdk/commit/11fbd254833e51b8190914283aefabf4776280c8))
+* **examples:** take the auth example's mode from the introspection login ([964fb8a](https://github.com/introspection-org/introspection-js-sdk/commit/964fb8ae76d6eca82ad1e51b9100d3efbaf14eb0))
+
 ## [0.66.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.65.0...v0.66.0) (2026-12-11)
 
 

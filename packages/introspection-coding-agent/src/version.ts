@@ -1,5 +1,5 @@
 /** Version information for the coding-agent capture package. */
-export const VERSION = "0.66.0"; // x-release-please-version
+export const VERSION = "0.67.0"; // x-release-please-version
 
 /**
  * `service.name` stamped on every span this package exports.
