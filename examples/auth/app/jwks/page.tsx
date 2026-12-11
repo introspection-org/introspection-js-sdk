@@ -99,7 +99,11 @@ export default function DirectPage() {
     }
   }, [append, email, password, prompt, supabase]);
 
-  const canRun = !running && email.trim().length > 0 && password.length > 0;
+  const canRun =
+    supabase !== null &&
+    !running &&
+    email.trim().length > 0 &&
+    password.length > 0;
 
   return (
     <main>
@@ -110,6 +114,18 @@ export default function DirectPage() {
         issuer&apos;s JWKS. No Zitadel, no consent page — the page then creates
         a task and streams its events. <Link href="/">← all modes</Link>
       </p>
+
+      {!supabase && (
+        <div className="card">
+          <div className="step">Set up your Supabase project first</div>
+          <p className="field-help">
+            This mode signs in with your own Supabase project, with asymmetric
+            JWT signing keys. Run <code>pnpm run setup:supabase</code>, give it
+            the project&apos;s URL and publishable key, then restart{" "}
+            <code>pnpm dev</code>.
+          </p>
+        </div>
+      )}
 
       <div className="card">
         <div className="step">Sign in &amp; run a task</div>
