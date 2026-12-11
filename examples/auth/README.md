@@ -9,12 +9,6 @@ Every mode obtains an Introspection token → exchanges it at the Data Plane for
 an `intro_dp_session` cookie → then creates and streams a task against a
 runtime, **with no API key in the browser**.
 
-> Uses the SDK workspace packages for every Introspection call. The confidential
-> broker resolves the Data Plane URL and runtime server-side; local Data Plane
-> traffic goes through a same-origin proxy so the session cookie behaves like it
-> does in deployment. Works against the hosted platform
-> (`https://api.introspection.dev`) or a self-hosted stack.
-
 ## Quickstart
 
 You need Node ≥ 22, `pnpm`, `jq`, [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
