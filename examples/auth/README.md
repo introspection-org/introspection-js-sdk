@@ -17,14 +17,16 @@ runtime, **with no API key in the browser**.
 
 ## What it demonstrates
 
-| Route              | Application type    | Who it's for                                           | End-user identity                                  |
-| ------------------ | ------------------- | ------------------------------------------------------ | -------------------------------------------------- |
-| `/jwks`            | `jwks`              | You have your own IdP (Supabase, Auth0, any JWKS)      | `customer` member, proven by the partner IdP       |
-| `/spa`             | `spa`               | Introspection-hosted login (PKCE), optionally brokered | Introspection member (or `customer` if brokered)   |
-| `/service-account` | `service_account`   | No end users (server / CI)                             | caller-asserted via `metadata.identity`            |
-| `/wag`             | typed (+ WAG IdP)   | You run agents and vouch for them (workload platform)  | the application's agent member; WAG `sub` audited  |
-| `/idjag`           | `jwks` (+ your IdP) | Your IdP grants an agent access for a person           | `customer` member for the ID-JAG `sub`             |
-| `/api/mcp`         | partner MCP server  | the integration partner's MCP                          | the verified assertion `sub` (per-user scratchpad) |
+| Mode               | For                                            | The task runs as        |
+| ------------------ | ---------------------------------------------- | ----------------------- |
+| `/jwks`            | your own IdP: Supabase, Auth0, any JWKS issuer | a `customer` member     |
+| `/spa`             | sign-in on Introspection's hosted login        | the signed-in member    |
+| `/service-account` | servers and CI, with no end users              | the application's agent |
+| `/wag`             | agents your platform runs and vouches for      | the application's agent |
+| `/idjag`           | your IdP granting an agent access for a person | a `customer` member     |
+
+The app also serves a partner MCP server, `/api/mcp`, which the agent calls and
+which authenticates each call by the identity the platform asserts.
 
 ## Quickstart
 
