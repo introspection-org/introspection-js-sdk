@@ -27,8 +27,8 @@ fail() {
 command -v cloudflared >/dev/null 2>&1 || fail "install cloudflared first: brew install cloudflared"
 
 PIDS=()
-# A quick tunnel's host dies with it, so nothing may go on reading it.
-trap 'kill "${PIDS[@]}" 2>/dev/null || true; [ -n "$TUNNEL_DOMAIN" ] || rm -f "$TUNNEL_HOST_FILE"' EXIT
+# .tunnel-host says a tunnel is running, so it goes when the tunnel does.
+trap 'kill "${PIDS[@]}" 2>/dev/null || true; rm -f "$TUNNEL_HOST_FILE"' EXIT
 
 LOG="$(mktemp "${TMPDIR:-/tmp}/auth-tunnel.XXXXXX")"
 if [ -n "$TUNNEL_DOMAIN" ]; then

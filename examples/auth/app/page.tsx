@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+
 import Link from "next/link";
 
 /**
@@ -7,8 +9,38 @@ import Link from "next/link";
  */
 type Need = "tunnel" | "supabase";
 
+// Read on every request, so a tunnel started or stopped shows on reload.
+export const dynamic = "force-dynamic";
+
+/** /jwks has nothing to sign in with until `pnpm run setup:supabase` has run. */
+function supabaseReady(): boolean {
+  const clientId = process.env.FEDERATED_CLIENT_ID ?? "";
+  return (
+    Boolean(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY?.trim()) &&
+    clientId !== "" &&
+    !clientId.includes("xxxx")
+  );
+}
+
+/**
+ * A hosted Control Plane reaches this app only through the `pnpm tunnel` that
+ * is running (.tunnel-host) and that setup registered (WAG_PLATFORM_ISSUER).
+ */
+function tunnelReady(): boolean {
+  const cp = process.env.NEXT_PUBLIC_INTROSPECTION_CP_URL ?? "";
+  if (/^http:\/\/(localhost|127\.0\.0\.1)\b/.test(cp)) return true;
+  if (!existsSync(".tunnel-host")) return false;
+  const host = readFileSync(".tunnel-host", "utf8").trim();
+  return process.env.WAG_PLATFORM_ISSUER === `https://${host}/api/workload`;
+}
+
+const READY: Record<Need, () => boolean> = {
+  tunnel: tunnelReady,
+  supabase: supabaseReady,
+};
+
 const NEEDS: Record<Need, string> = {
-  tunnel: "The platform calls this app: run pnpm tunnel first.",
+  tunnel: "The platform calls this app: run pnpm tunnel, then pnpm dev.",
   supabase: "Your own Supabase project: run pnpm run setup:supabase.",
 };
 
@@ -75,29 +107,46 @@ export default function Home() {
       <div className="card">
         <div className="step">Choosing a mode</div>
         <div className="modes" style={{ flexDirection: "column" }}>
-          {MODES.map((m) => (
-            <Link
-              key={m.href}
-              href={m.href}
-              className="mode-btn"
-              style={{ textDecoration: "none" }}
-            >
-              <span className="mode-name">
-                {m.name}
-                {m.needs?.map((need) => (
-                  <span
-                    key={need}
-                    className={`badge badge-${need}`}
-                    title={NEEDS[need]}
-                  >
-                    {need}
-                  </span>
-                ))}
-              </span>
-              <span className="mode-hint">{m.who}</span>
-              <span className="mode-hint">{m.hint}</span>
-            </Link>
-          ))}
+          {MODES.map((m) => {
+            const missing = m.needs?.find((need) => !READY[need]());
+            const content = (
+              <>
+                <span className="mode-name">
+                  {m.name}
+                  {m.needs?.map((need) => (
+                    <span
+                      key={need}
+                      className={`badge badge-${need}`}
+                      title={NEEDS[need]}
+                    >
+                      {need}
+                    </span>
+                  ))}
+                </span>
+                <span className="mode-hint">{m.who}</span>
+                <span className="mode-hint">{m.hint}</span>
+              </>
+            );
+            return missing ? (
+              <div
+                key={m.href}
+                className="mode-btn mode-disabled"
+                title={NEEDS[missing]}
+                aria-disabled="true"
+              >
+                {content}
+              </div>
+            ) : (
+              <Link
+                key={m.href}
+                href={m.href}
+                className="mode-btn"
+                style={{ textDecoration: "none" }}
+              >
+                {content}
+              </Link>
+            );
+          })}
         </div>
         {(Object.keys(NEEDS) as Need[]).map((need) => (
           <p key={need} className="field-help">

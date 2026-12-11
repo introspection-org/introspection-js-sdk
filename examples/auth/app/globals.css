@@ -240,3 +240,7 @@ a {
   border-color: #3ecf8e;
   color: #3ecf8e;
 }
+.mode-btn.mode-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
