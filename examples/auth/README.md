@@ -9,39 +9,43 @@ Every mode obtains an Introspection token → exchanges it at the Data Plane for
 an `intro_dp_session` cookie → then creates and streams a task against a
 runtime, **with no API key in the browser**.
 
-## Quickstart
+## Prerequisites
 
-You need Node ≥ 22, `pnpm`, `jq`, [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
-and the [`introspection` CLI](https://docs.introspection.dev/cli), signed in as an
-**organization owner** (creating applications is an owner operation; an API key
-can't do it). `introspection login` chooses the Control Plane: production unless
-you pass `--url`.
+Once:
 
 ```bash
+brew install cloudflared jq                 # or your platform's packages
 npm install -g @introspection-ai/cli
-introspection login                          # selects your project
+pnpm install                                # from the repository root, Node ≥ 22
+introspection login                         # an organization owner; selects your project
+```
 
+`introspection login` chooses the Control Plane, production unless you pass
+`--url`. It must be an organization owner: creating applications is an owner
+operation, and an API key can't do it.
+
+## Quickstart
+
+```bash
 cd examples/auth
 pnpm tunnel         # terminal 1 → https://<name>.trycloudflare.com
 pnpm dev            # terminal 2 → http://localhost:3200
 ```
 
-The platform reaches this app, not just your browser: the Control Plane fetches
-its signing keys and a sandbox calls its MCP server, so `pnpm tunnel` puts it on
-public HTTPS through a Cloudflare quick tunnel, which needs no account. Setup
-registers that host, which changes each time the tunnel starts: after a tunnel
-restart, restart `pnpm dev` too. For a host that stays the same, set
-`TUNNEL_DOMAIN` to a domain in your own Cloudflare account (`cloudflared tunnel
-login` once) for both commands; the host is then `dev-<you>-auth.<domain>`.
+- **`pnpm tunnel`** puts this app on public HTTPS through a Cloudflare quick
+  tunnel, which needs no account: the Control Plane fetches its signing keys and
+  a sandbox calls its MCP server. Anyone with the host can call its token routes
+  while it runs, so stop it when you finish.
+- **`pnpm dev`** runs `scripts/setup.sh` first whenever `.env.local` is missing
+  or names another tunnel host: it creates the applications, registers this
+  app's issuers on the tunnel host and writes `.env.local`. A rerun reuses the
+  applications by name; `scripts/setup.sh --help` lists its options.
+- **Open the pages on `http://localhost:3200`.**
 
-While the tunnel runs, anyone with its host can call this app's token routes:
-stop it when you finish. Open the pages on `http://localhost:3200`.
-
-`pnpm dev` runs `scripts/setup.sh` first whenever `.env.local` is missing or
-registers another host than the running tunnel. Setup creates the applications,
-registers this app's issuers and writes `.env.local`; a rerun reuses them by
-name. Run it yourself for its options (`scripts/setup.sh --help`). Against a local introspection-cloud stack, see
-[Against a local stack](#against-a-local-stack).
+A quick tunnel's host changes each time it starts, so after restarting it,
+restart `pnpm dev` too. For a host that stays the same, set `TUNNEL_DOMAIN` to a
+domain in your own Cloudflare account (`cloudflared tunnel login` once) for both
+commands; the host is then `dev-<you>-auth.<domain>`.
 
 ## Try each mode
 
