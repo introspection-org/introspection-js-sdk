@@ -166,7 +166,7 @@ introspection applications idps create --app <application id> \
 # Register this app's /api/mcp endpoint and link it
 # (the link installs the application's ES256 assertion signing keys):
 introspection endpoints create --name "sample-auth partner mcp" \
-  --base-url http://host.docker.internal:3200/api/mcp \
+  --base-url https://host.docker.internal:3443/api/mcp \
   --assertion-claim role=authenticated \
   --app <jwks_app_id>
 ```
@@ -246,7 +246,7 @@ introspection connectors create --name "Auth example WAG" --slug auth-example-wa
   --api-host host.docker.internal --scope get_value --scope set_value
 introspection bindings endpoints create --name "Auth example partner MCP (WAG)" \
   --kind mcp --mcp-server-id partner --connector auth-example-wag \
-  --endpoint-url http://host.docker.internal:3200/api/mcp
+  --endpoint-url https://host.docker.internal:3443/api/mcp
 ```
 
 `--application-id` takes the application's `id`, not its `client_id`;
@@ -258,8 +258,10 @@ Then add `{CP}/v1/applications/<that application's client_id>` to
 Control Plane fetches the metadata and exchanges the WAG, so `WAG_AS_ISSUER` and
 the connector's audience must be a URL it reaches (`localhost` for a Control
 Plane run with `make dev`). The sandbox calls the MCP server, so the endpoint
-URL and `MCP_SERVER_URL` must be one it reaches (`host.docker.internal` for a
-sandbox in Docker). The key and the replay set live in memory, so a
+URL and `MCP_SERVER_URL` must be one it reaches over TLS, since the egress
+reaches every MCP server that way: against a local stack, run `make dev-local-mcp`
+in introspection-cloud, which serves `https://host.docker.internal:3443` in front of
+this app and has the egress trust that certificate. The key and the replay set live in memory, so a
 multi-instance deployment needs a persistent key and a shared replay store.
 
 ### B. The partner's agent calls the platform (`/workload`)
