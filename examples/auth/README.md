@@ -259,9 +259,10 @@ Control Plane fetches the metadata and exchanges the WAG, so `WAG_AS_ISSUER` and
 the connector's audience must be a URL it reaches (`localhost` for a Control
 Plane run with `make dev`). The sandbox calls the MCP server, so the endpoint
 URL and `MCP_SERVER_URL` must be one it reaches over TLS, since the egress
-reaches every MCP server that way: against a local stack, run `make dev-local-mcp`
-in introspection-cloud, which serves `https://host.docker.internal:3443` in front of
-this app and has the egress trust that certificate. The key and the replay set live in memory, so a
+reaches every MCP server that way. Against a local stack, `pnpm dev` serves
+`/api/mcp` on `https://host.docker.internal:3443` with introspection-cloud's
+`generated/emulate/mcp-tls.*` (setup.sh sets `MCP_TLS_CERT` / `MCP_TLS_KEY`), and
+`make dev-local-mcp` in introspection-cloud has the egress trust it. The key and the replay set live in memory, so a
 multi-instance deployment needs a persistent key and a shared replay store.
 
 ### B. The partner's agent calls the platform (`/workload`)

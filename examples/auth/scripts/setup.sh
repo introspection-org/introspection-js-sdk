@@ -33,6 +33,11 @@
 #                          has it; unset, /workload runs INTROSPECTION_RUNTIME)
 #   --url URL              the Control Plane (default: the one from login, or
 #                          INTROSPECTION_API_BASE_URL)
+#   --cloud-dir DIR        an introspection-cloud checkout (default
+#                          ../../../introspection-cloud): when it holds
+#                          generated/emulate/mcp-tls.{crt,key} (make
+#                          dev-local-mcp), `pnpm dev` serves /api/mcp over TLS
+#                          on :3443 with them and MCP_SERVER_URL names it
 #   --force                update an existing .env.local
 set -euo pipefail
 
@@ -43,6 +48,7 @@ ENV_FILE=.env.local
 PLATFORM_ISSUER=http://localhost:3200/api/workload
 PROJECT=
 FORCE=
+CLOUD_DIR=../../../introspection-cloud
 RUNTIME_ARG=
 WAG_RUNTIME_ARG=
 WAG_RUNTIME_DEFAULT=wag-partner-agent
@@ -56,6 +62,7 @@ fail() {
 while [ $# -gt 0 ]; do
   case "$1" in
     --platform-issuer) PLATFORM_ISSUER="${2:?--platform-issuer needs a URL}"; shift 2 ;;
+    --cloud-dir) CLOUD_DIR="${2:?--cloud-dir needs a directory}"; shift 2 ;;
     --runtime) RUNTIME_ARG="${2:?--runtime needs a slug}"; shift 2 ;;
     --wag-runtime) WAG_RUNTIME_ARG="${2:?--wag-runtime needs a slug}"; shift 2 ;;
     --project | -p) PROJECT="${2:?--project needs a slug or id}"; shift 2 ;;
@@ -253,6 +260,16 @@ set_env NEXT_PUBLIC_INTROSPECTION_PROJECT "$PROJECT"
 set_env NEXT_PUBLIC_INTROSPECTION_CP_URL "$CP_URL"
 if [ -n "$DP_URL" ]; then set_env INTROSPECTION_DP_URL "$DP_URL"; else unset_env INTROSPECTION_DP_URL; fi
 set_env INTROSPECTION_RUNTIME "$RUNTIME"
+MCP_TLS_DIR="$CLOUD_DIR/generated/emulate"
+if [ -f "$MCP_TLS_DIR/mcp-tls.crt" ] && [ -f "$MCP_TLS_DIR/mcp-tls.key" ]; then
+  MCP_TLS_DIR="$(cd "$MCP_TLS_DIR" && pwd)"
+  set_env MCP_TLS_CERT "$MCP_TLS_DIR/mcp-tls.crt"
+  set_env MCP_TLS_KEY "$MCP_TLS_DIR/mcp-tls.key"
+  set_env MCP_SERVER_URL "https://host.docker.internal:3443/api/mcp"
+  say "pnpm dev serves /api/mcp over TLS on :3443; run \`make dev-local-mcp\` in $CLOUD_DIR so the egress trusts it"
+else
+  say "no $MCP_TLS_DIR/mcp-tls.crt: run \`make dev-local-mcp\` in introspection-cloud (or pass --cloud-dir) for the partner MCP modes"
+fi
 if [ -n "$WAG_RUNTIME" ]; then set_env WAG_RUNTIME "$WAG_RUNTIME"; else unset_env WAG_RUNTIME; fi
 set_env INTROSPECTION_SERVICE_ACCOUNT_CLIENT_ID "$SA_CLIENT_ID"
 set_env INTROSPECTION_SERVICE_ACCOUNT_CLIENT_SECRET "$SA_SECRET"
