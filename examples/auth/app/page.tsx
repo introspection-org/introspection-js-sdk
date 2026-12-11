@@ -10,6 +10,8 @@ const MODES: {
   who: string;
   name: string;
   hint: string;
+  /** The platform calls this app, so a hosted stack needs `pnpm tunnel`. */
+  tunnel?: boolean;
 }[] = [
   {
     href: "/jwks",
@@ -34,12 +36,14 @@ const MODES: {
     who: "You run agents and vouch for them",
     name: "WAG",
     hint: "Your platform signs a Workload Authorization Grant per agent",
+    tunnel: true,
   },
   {
     href: "/idjag",
     who: "Your IdP grants an agent access for a person",
     name: "ID-JAG",
     hint: "Your IdP signs an Identity Assertion Authorization Grant per person",
+    tunnel: true,
   },
 ];
 
@@ -70,7 +74,17 @@ export default function Home() {
               className="mode-btn"
               style={{ textDecoration: "none" }}
             >
-              <span className="mode-name">{m.name}</span>
+              <span className="mode-name">
+                {m.name}
+                {m.tunnel && (
+                  <span
+                    className="badge"
+                    title="The platform calls this app, so against a hosted stack run pnpm tunnel first"
+                  >
+                    tunnel
+                  </span>
+                )}
+              </span>
               <span className="mode-hint">{m.who}</span>
               <span className="mode-hint">{m.hint}</span>
             </Link>
@@ -79,6 +93,10 @@ export default function Home() {
         <p className="field-help">
           A mobile or desktop app uses a <code>native</code> application
           instead: see <code>examples/api/native-email-code.ts</code>.
+        </p>
+        <p className="field-help">
+          <span className="badge">tunnel</span> The platform calls this app, so
+          against a hosted stack run <code>pnpm tunnel</code> first.
         </p>
       </div>
     </main>
