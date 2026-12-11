@@ -56,45 +56,91 @@ published JWKS — so the partner authenticates the end user without ever holdin
 an Introspection credential. See
 https://docs.introspection.dev/platform/applications.
 
-## Prerequisites
+## Quickstart
 
-- **Node ≥ 22** and `pnpm`.
-- The [`introspection` CLI](https://docs.introspection.dev/cli) and
-  **organization owner access** to a project — creating applications / IdPs /
-  endpoints is an owner/admin operation (`introspection login` signs you in as
-  that member; a project API key can't do it).
-- For `/jwks`: a **Supabase project with asymmetric JWT signing keys**
-  (ES256/RS256) enabled, so its JWKS is published at
-  `{issuer}/.well-known/jwks.json`. Legacy HS256 shared-secret tokens are
-  rejected. (`/spa` and `/service-account` need no external IdP.)
-
-## Set up with the CLI
-
-`scripts/setup.sh` creates the applications the service-account, `/idjag` and
-`/workload` modes need on the Control Plane `introspection login` chose
-(production by default, or a local stack), then writes `.env.local`. It
-needs the CLI, `jq` and Node:
+You need Node ≥ 22, `pnpm`, `jq`, [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+and the [`introspection` CLI](https://docs.introspection.dev/cli), signed in as an
+**organization owner** (creating applications is an owner operation; an API key
+can't do it). `introspection login` chooses the Control Plane: production unless
+you pass `--url`.
 
 ```bash
 npm install -g @introspection-ai/cli
-introspection login                 # as an org owner; selects your project
+introspection login                          # selects your project
 
 cd examples/auth
-pnpm dev                            # → http://localhost:3200
-TUNNEL_DOMAIN=intro.dev pnpm tunnel # → https://dev-<you>-auth.intro.dev
-TUNNEL_DOMAIN=intro.dev scripts/setup.sh
+pnpm dev                                     # terminal 1 → http://localhost:3200
+TUNNEL_DOMAIN=intro.dev pnpm tunnel          # terminal 2 → https://dev-<you>-auth.intro.dev
+TUNNEL_DOMAIN=intro.dev scripts/setup.sh     # terminal 3, then restart pnpm dev
 ```
 
-`pnpm tunnel` puts this app on public HTTPS through Cloudflare. With
-`TUNNEL_DOMAIN`, a domain in your Cloudflare account (`cloudflared tunnel login`
-once), the host is `dev-<you>-auth.<domain>` every run; without it, a quick
-tunnel's `*.trycloudflare.com` host, new each run, which setup then needs as
-`--platform-issuer https://<host>/api/workload`. Setup derives the issuers from
-`TUNNEL_DOMAIN` and saves it in `.env.local`, so later runs of either script need
-not set it again. While it runs, anyone with the
-host can call this app's token routes, so stop it when you finish.
+The platform reaches this app, not just your browser: the Control Plane fetches
+its signing keys and a sandbox calls its MCP server, so `pnpm tunnel` puts it on
+public HTTPS. With `TUNNEL_DOMAIN`, a domain in your Cloudflare account
+(`cloudflared tunnel login` once), the host is `dev-<you>-auth.<domain>` on every
+run; without it, a quick tunnel's `*.trycloudflare.com` host, new each run, which
+setup then takes as `--platform-issuer https://<host>/api/workload`. While the
+tunnel runs, anyone with the host can call this app's token routes: stop it when
+you finish. Open the pages on `http://localhost:3200`; the tunnel host works in a
+browser too once `pnpm dev` has restarted with `TUNNEL_DOMAIN` set.
 
-Restart `pnpm dev` after setup so it reads `.env.local`.
+Setup creates the applications, registers this app's issuers and writes
+`.env.local`; a rerun reuses them by name (`--force` updates `.env.local` in
+place). Against a local introspection-cloud stack, see
+[Against a local stack](#against-a-local-stack).
+
+## Try each mode
+
+Each page signs in its way, runs a task on a runtime and streams it, ending with
+`✓ conversation logged`. The default prompt on each page is the one to use.
+
+| Page               | Needs, beyond setup                         | You should see                                                                    |
+| ------------------ | ------------------------------------------- | --------------------------------------------------------------------------------- |
+| `/service-account` | nothing                                     | the agent's answer; the task runs as the service account's agent                  |
+| `/idjag`           | nothing                                     | the agent names a `customer` member for `alice`, the person in the ID-JAG         |
+| `/workload`        | the WAG runtime, [below](#the-wag-runtime)  | `set_value` / `get_value` results saying `sub_type=workload, type=workload_grant` |
+| `/jwks`, `/spa`    | your own IdP: [Manual setup](#manual-setup) | the agent's answer as the signed-in person                                        |
+
+- **`/service-account`**: server credentials, no end user.
+- **`/idjag`**: this app is an enterprise IdP. It signs an
+  [ID-JAG](#identity-assertion-jwt-authorization-grant-id-jag) for a person,
+  and the Control Plane mints a token for them as a `customer` member, with the
+  application's agent as the actor.
+- **`/workload`**: this app is a workload platform and the partner at once. It
+  signs a [WAG](#workload-authorization-grant) for its agent and gets a token
+  for the application's agent member ([B](#b-the-partners-agent-calls-the-platform-workload)),
+  and the task's runtime calls this app's MCP server with a WAG of its own
+  ([A](#a-the-platforms-runtime-calls-the-partner-apiwag-apimcp)).
+
+### The WAG runtime
+
+`/workload` runs `WAG_RUNTIME` (default `wag-partner-agent`): a runtime whose
+`partner` MCP server is this app's `/api/mcp`, reached through a
+`workload_grant` connector signed by "Auth example workload platform". Create it
+once per project, with `HOST` your tunnel host:
+
+```bash
+HOST=dev-<you>-auth.intro.dev
+APP=$(introspection applications list -o json \
+  | jq -r '.[] | select(.name=="Auth example workload platform") | .id')
+introspection connectors create --name "Auth example WAG" --slug auth-example-wag \
+  --provider custom --auth-mode workload-grant --application-id "$APP" \
+  --assertion-audience "https://$HOST/api/wag" --api-host "$HOST" \
+  --scope get_value --scope set_value
+introspection bindings endpoints create --name "Auth example partner MCP (WAG)" \
+  --kind mcp --mcp-server-id partner --connector auth-example-wag \
+  --endpoint-url "https://$HOST/api/mcp"
+```
+
+Then publish a Recipe named `wag-partner-agent` whose manifest lists
+`connectors: [auth-example-wag]` and whose agent uses the `partner` server's
+`get_value` and `set_value` tools: in its repository,
+`introspection repositories add wag-partner-agent --provider introspection`
+(it pushes the repository when it has no `origin`), then
+`introspection runtimes create`. Rerun setup with `--force` so it picks the
+runtime.
+
+### What setup does
 
 It reads the Control Plane URL and project from `introspection whoami`, then:
 
@@ -148,7 +194,10 @@ them up with the manual steps below.
 ## Manual setup
 
 Install the CLI, authenticate once as an org owner, then create one application
-per mode. Note each printed `client_id` for the env vars below.
+per mode. Note each printed `client_id` for the env vars below. `/jwks` needs a
+Supabase project with asymmetric JWT signing keys (ES256/RS256), so its JWKS is
+published at `{issuer}/.well-known/jwks.json`; legacy HS256 shared-secret tokens
+are rejected.
 
 ```bash
 npm install -g @introspection-ai/cli   # or run any command via `npx @introspection-ai/cli …`
@@ -270,13 +319,14 @@ introspection-sdk 0.61.0):
 introspection connectors create --name "Auth example WAG" --slug auth-example-wag \
   --provider custom --auth-mode workload-grant \
   --application-id <typed application id> \
-  --assertion-audience http://localhost:3200/api/wag \
-  --api-host host.docker.internal --scope get_value --scope set_value
+  --assertion-audience https://<host>/api/wag \
+  --api-host <host> --scope get_value --scope set_value
 introspection bindings endpoints create --name "Auth example partner MCP (WAG)" \
   --kind mcp --mcp-server-id partner --connector auth-example-wag \
-  --endpoint-url https://host.docker.internal:3443/api/mcp
+  --endpoint-url https://<host>/api/mcp
 ```
 
+[The WAG runtime](#the-wag-runtime) runs these against the tunnel host.
 `--application-id` takes the application's `id`, not its `client_id`;
 `--assertion-algorithm ES256|ES384|ES512|ML-DSA-65` pins the signing algorithm.
 `--api-host` is a bare host, without a port: the endpoint's host must match it.
