@@ -234,21 +234,28 @@ connector on a typed application, such as the `jwks` application
 introspection-sdk 0.61.0):
 
 ```bash
-introspection connectors create --name hello-wag --provider custom \
-  --auth-mode workload-grant --application-id <typed application id> \
+introspection connectors create --name "Auth example WAG" --slug auth-example-wag \
+  --provider custom --auth-mode workload-grant \
+  --application-id <typed application id> \
   --assertion-audience http://localhost:3200/api/wag \
-  --api-host localhost:3200 --scope set_value
+  --api-host host.docker.internal --scope get_value --scope set_value
+introspection bindings endpoints create --name "Auth example partner MCP (WAG)" \
+  --kind mcp --mcp-server-id partner --connector auth-example-wag \
+  --endpoint-url http://host.docker.internal:3200/api/mcp
 ```
 
 `--application-id` takes the application's `id`, not its `client_id`;
 `--assertion-algorithm ES256|ES384|ES512|ML-DSA-65` pins the signing algorithm.
+`--api-host` is a bare host, without a port: the endpoint's host must match it.
 
 Then add `{CP}/v1/applications/<that application's client_id>` to
-`WAG_TRUSTED_ISSUERS`. Use URLs the platform's sandboxes can reach (for a local
-stack in Docker, `host.docker.internal` rather than `localhost`) for
-`WAG_AS_ISSUER`, the connector's audience and `MCP_SERVER_URL` alike. The key and
-the replay set live in memory, so a multi-instance deployment needs a persistent
-key and a shared replay store.
+`WAG_TRUSTED_ISSUERS`. Two parties reach this app, from different places. The
+Control Plane fetches the metadata and exchanges the WAG, so `WAG_AS_ISSUER` and
+the connector's audience must be a URL it reaches (`localhost` for a Control
+Plane run with `make dev`). The sandbox calls the MCP server, so the endpoint
+URL and `MCP_SERVER_URL` must be one it reaches (`host.docker.internal` for a
+sandbox in Docker). The key and the replay set live in memory, so a
+multi-instance deployment needs a persistent key and a shared replay store.
 
 ### B. The partner's agent calls the platform (`/workload`)
 
