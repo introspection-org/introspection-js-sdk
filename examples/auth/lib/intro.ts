@@ -169,6 +169,24 @@ export async function workloadSession(req: {
   return (await res.json()) as BrokerSession & { scope: string | null };
 }
 
+/** Sign an ID-JAG for a person server-side and exchange it for their token. */
+export async function idJagSession(req: {
+  user: string;
+  email?: string;
+  scope?: string;
+}): Promise<BrokerSession & { scope: string | null }> {
+  const res = await fetch("/api/idjag/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+  if (!res.ok) {
+    const { error } = await res.json().catch(() => ({ error: "" }));
+    throw new Error(error || `ID-JAG token returned ${res.status}`);
+  }
+  return (await res.json()) as BrokerSession & { scope: string | null };
+}
+
 /**
  * Caller identity for attribution: rides `metadata.identity` on the
  * task create. For machine (client_credentials) tokens — which carry no

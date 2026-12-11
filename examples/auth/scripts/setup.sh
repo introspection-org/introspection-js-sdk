@@ -6,8 +6,10 @@
 #      uses in every mode
 #   2. a jwks application for the Workload Authorization Grant (/workload),
 #      with this app registered as its workload platform
-#   3. a stable WAG_PLATFORM_PRIVATE_JWK, so a restart keeps the key the
-#      Control Plane has cached
+#   3. a jwks application for the ID-JAG mode (/idjag), with this app
+#      registered as its enterprise identity provider
+#   4. stable WAG_PLATFORM_PRIVATE_JWK and ENTERPRISE_IDP_PRIVATE_JWK, so a
+#      restart keeps the keys the Control Plane has cached
 #
 # Re-running reuses the applications by name. It refuses to replace an
 # existing .env.local without --force; with --force it updates that file in
@@ -19,7 +21,8 @@
 #                          http://localhost:3200/api/workload; use
 #                          http://host.docker.internal:3200/api/workload when
 #                          the Control Plane runs in Docker). WAG_AS_ISSUER
-#                          takes the same host, at /api/wag
+#                          and ENTERPRISE_IDP_ISSUER take the same host, at
+#                          /api/wag and /api/enterprise
 #   --project SLUG_OR_ID   the project (default: the one from `introspection login`)
 #   --url URL              the Control Plane (default: the one from login, or
 #                          INTROSPECTION_API_BASE_URL)
@@ -28,6 +31,7 @@ set -euo pipefail
 
 SA_NAME="Auth example service account"
 WAG_NAME="Auth example workload platform"
+IDJAG_NAME="Auth example enterprise IdP"
 ENV_FILE=.env.local
 PLATFORM_ISSUER=http://localhost:3200/api/workload
 PROJECT=
@@ -51,6 +55,7 @@ while [ $# -gt 0 ]; do
 done
 PLATFORM_ISSUER="${PLATFORM_ISSUER%/}"
 AS_ISSUER="${PLATFORM_ISSUER%/api/workload}/api/wag"
+ENTERPRISE_ISSUER="${PLATFORM_ISSUER%/api/workload}/api/enterprise"
 cd "$(dirname "$0")/.."
 
 command -v introspection >/dev/null 2>&1 ||
@@ -149,6 +154,24 @@ elif grep -q -- '--grant-profile' <<<"$(introspection applications idps create -
   WAG_REGISTERED=1
 fi
 
+idjag="$(ensure_app "$IDJAG_NAME" jwks jwks)"
+IDJAG_ID="$(jq -r '.id' <<<"$idjag")"
+IDJAG_CLIENT_ID="$(jq -r '.client_id' <<<"$idjag")"
+idps="$(introspection applications idps list --app "$IDJAG_ID" -o json)"
+if jq -e --arg iss "$ENTERPRISE_ISSUER" \
+  'any((if type == "array" then . else .records end)[];
+       .issuer == $iss and (.grant_profile // null) == null and .disabled_at == null)' \
+  <<<"$idps" >/dev/null; then
+  say "$ENTERPRISE_ISSUER is already registered as the enterprise IdP"
+else
+  say "registering $ENTERPRISE_ISSUER as the enterprise IdP"
+  introspection applications idps create --app "$IDJAG_ID" --issuer "$ENTERPRISE_ISSUER" \
+    -o json >/dev/null
+fi
+if ! curl -fsS "$CP_URL/.well-known/oauth-protected-resource" >/dev/null 2>&1; then
+  say "warning: $CP_URL serves no MCP resource, so its ID-JAG grant is off and /idjag will say so; a local Control Plane enables it with MCP_RESOURCE_ID"
+fi
+
 # The broker resolves INTRO_RUNTIME (default coding-agent) by slug; keep it only
 # if this project has that runtime, else take the project's only one.
 RUNTIME="$(existing INTRO_RUNTIME)"
@@ -164,15 +187,18 @@ if ! grep -qxF -- "$RUNTIME" <<<"$runtimes"; then
   fi
 fi
 
-WAG_JWK="$(existing WAG_PLATFORM_PRIVATE_JWK)"
-if [ -z "$WAG_JWK" ]; then
-  WAG_JWK="$(node --input-type=module -e '
+new_jwk() {
+  node --input-type=module -e '
     const { privateKey } = await crypto.subtle.generateKey(
       { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
     const { kty, crv, x, y, d } = await crypto.subtle.exportKey("jwk", privateKey);
     process.stdout.write(JSON.stringify({ kty, crv, x, y, d }));
-  ')"
-fi
+  '
+}
+WAG_JWK="$(existing WAG_PLATFORM_PRIVATE_JWK)"
+[ -n "$WAG_JWK" ] || WAG_JWK="$(new_jwk)"
+IDJAG_JWK="$(existing ENTERPRISE_IDP_PRIVATE_JWK)"
+[ -n "$IDJAG_JWK" ] || IDJAG_JWK="$(new_jwk)"
 
 trap 'rm -f "$ENV_FILE.tmp" "$ENV_FILE.tmp.next"' EXIT
 umask 077
@@ -204,6 +230,9 @@ set_env WAG_TRUSTED_ISSUERS "$CP_URL/v1/applications/$WAG_CLIENT_ID"
 set_env WAG_PLATFORM_ISSUER "$PLATFORM_ISSUER"
 set_env WAG_CLIENT_ID "$WAG_CLIENT_ID"
 set_env WAG_PLATFORM_PRIVATE_JWK "'$WAG_JWK'"
+set_env ENTERPRISE_IDP_ISSUER "$ENTERPRISE_ISSUER"
+set_env IDJAG_CLIENT_ID "$IDJAG_CLIENT_ID"
+set_env ENTERPRISE_IDP_PRIVATE_JWK "'$IDJAG_JWK'"
 mv "$ENV_FILE.tmp" "$ENV_FILE"
 
 say "wrote $(pwd)/$ENV_FILE (the client secret is in it, not printed here)"
@@ -220,7 +249,7 @@ fi
 
 cat >&2 <<EOF
 
-Next: pnpm dev, then open http://localhost:3200/service-account or /workload.
+Next: pnpm dev, then open http://localhost:3200/service-account, /workload or /idjag.
 The /spa, /jwks (federated Supabase sign-in) and MCP/RLS modes need your own
 IdP and are left as .env.example has them: see README.md.
 EOF

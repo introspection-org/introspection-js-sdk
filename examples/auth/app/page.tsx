@@ -35,6 +35,12 @@ const MODES: {
     name: "Workload grant",
     hint: "typed application + WAG registration — your platform signs a Workload Authorization Grant per agent",
   },
+  {
+    href: "/idjag",
+    who: "Your enterprise IdP grants an agent access on behalf of a person",
+    name: "ID-JAG",
+    hint: "jwks application + your IdP registered — the IdP signs an Identity Assertion JWT Authorization Grant per person",
+  },
 ];
 
 export default function Home() {
@@ -42,7 +48,7 @@ export default function Home() {
     <main>
       <h1>Introspection sample auth</h1>
       <p className="subtitle">
-        Four ways an application signs into Introspection — pick the row that
+        Five ways an application signs into Introspection — pick the row that
         matches who you are. Every mode converges on the same tail: an
         Introspection token, the <code>intro_dp_session</code> cookie, and a
         Data Plane session. See{" "}

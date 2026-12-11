@@ -5,58 +5,20 @@
  */
 import "server-only";
 
-import {
-  type CryptoKey,
-  type JWK,
-  SignJWT,
-  calculateJwkThumbprint,
-  exportJWK,
-  generateKeyPair,
-  importJWK,
-} from "jose";
+import { type JWK, SignJWT } from "jose";
 
+import { SIGNING_ALG, signingKey } from "@/lib/signing-key";
 import { WAG_TYP } from "@/lib/wag";
 
 export const WAG_PLATFORM_ISSUER = (
   process.env.WAG_PLATFORM_ISSUER || "http://localhost:3200/api/workload"
 ).replace(/\/+$/, "");
-const ALG = "ES256";
 const WAG_TTL_SECONDS = 5 * 60;
 
-interface WorkloadKey {
-  privateKey: CryptoKey;
-  publicJwk: JWK;
-}
-
-async function loadKey(): Promise<WorkloadKey> {
-  const configured = process.env.WAG_PLATFORM_PRIVATE_JWK;
-  if (configured) {
-    const jwk = JSON.parse(configured) as JWK;
-    const publicPart: JWK = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y };
-    const kid = jwk.kid ?? (await calculateJwkThumbprint(publicPart));
-    return {
-      privateKey: (await importJWK(jwk, ALG)) as CryptoKey,
-      publicJwk: { ...publicPart, kid, alg: ALG, use: "sig" },
-    };
-  }
-  const { privateKey, publicKey } = await generateKeyPair(ALG, {
-    extractable: true,
-  });
-  const publicJwk = await exportJWK(publicKey);
-  const kid = await calculateJwkThumbprint(publicJwk);
-  return { privateKey, publicJwk: { ...publicJwk, kid, alg: ALG, use: "sig" } };
-}
-
-// Shared across route bundles through globalThis; a generated key changes on
-// every restart, so a deployment sets WAG_PLATFORM_PRIVATE_JWK.
-const STATE_KEY = Symbol.for("introspection-example-auth.workload-key");
-const globalState = globalThis as typeof globalThis & {
-  [STATE_KEY]?: Promise<WorkloadKey>;
-};
-const workloadKey = (globalState[STATE_KEY] ??= loadKey());
+const workloadKey = () => signingKey("WAG_PLATFORM_PRIVATE_JWK");
 
 export async function workloadJwks(): Promise<{ keys: JWK[] }> {
-  return { keys: [(await workloadKey).publicJwk] };
+  return { keys: [(await workloadKey()).publicJwk] };
 }
 
 export interface WorkloadGrantClaims {
@@ -70,12 +32,12 @@ export interface WorkloadGrantClaims {
 export async function signWorkloadGrant(
   claims: WorkloadGrantClaims,
 ): Promise<string> {
-  const { privateKey, publicJwk } = await workloadKey;
+  const { privateKey, publicJwk } = await workloadKey();
   return new SignJWT({
     ...(claims.scope ? { scope: claims.scope } : {}),
     ...(claims.nickname ? { nickname: claims.nickname } : {}),
   })
-    .setProtectedHeader({ alg: ALG, typ: WAG_TYP, kid: publicJwk.kid })
+    .setProtectedHeader({ alg: SIGNING_ALG, typ: WAG_TYP, kid: publicJwk.kid })
     .setIssuer(WAG_PLATFORM_ISSUER)
     .setSubject(claims.sub)
     .setAudience(claims.aud)

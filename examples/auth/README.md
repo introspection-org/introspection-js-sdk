@@ -17,13 +17,14 @@ runtime, **with no API key in the browser**.
 
 ## What it demonstrates
 
-| Route              | Application type   | Who it's for                                           | End-user identity                                  |
-| ------------------ | ------------------ | ------------------------------------------------------ | -------------------------------------------------- |
-| `/jwks`            | `jwks`             | You have your own IdP (Supabase, Auth0, any JWKS)      | `customer` member, proven by the partner IdP       |
-| `/spa`             | `spa`              | Introspection-hosted login (PKCE), optionally brokered | Introspection member (or `customer` if brokered)   |
-| `/service-account` | `service_account`  | No end users (server / CI)                             | caller-asserted via `metadata.identity`            |
-| `/workload`        | typed (+ WAG IdP)  | You run agents and vouch for them (workload platform)  | the application's agent member; WAG `sub` audited  |
-| `/api/mcp`         | partner MCP server | the integration partner's MCP                          | the verified assertion `sub` (per-user scratchpad) |
+| Route              | Application type    | Who it's for                                           | End-user identity                                  |
+| ------------------ | ------------------- | ------------------------------------------------------ | -------------------------------------------------- |
+| `/jwks`            | `jwks`              | You have your own IdP (Supabase, Auth0, any JWKS)      | `customer` member, proven by the partner IdP       |
+| `/spa`             | `spa`               | Introspection-hosted login (PKCE), optionally brokered | Introspection member (or `customer` if brokered)   |
+| `/service-account` | `service_account`   | No end users (server / CI)                             | caller-asserted via `metadata.identity`            |
+| `/workload`        | typed (+ WAG IdP)   | You run agents and vouch for them (workload platform)  | the application's agent member; WAG `sub` audited  |
+| `/idjag`           | `jwks` (+ your IdP) | Your IdP grants an agent access for a person           | `customer` member for the ID-JAG `sub`             |
+| `/api/mcp`         | partner MCP server  | the integration partner's MCP                          | the verified assertion `sub` (per-user scratchpad) |
 
 Application types are mutually exclusive: each offers one way in, and an app
 that needs two registers two applications. That is why this sample asks for a
@@ -299,6 +300,64 @@ Optional fields: `tenant_claim` / `tenant_value` (a claim the WAG must carry
 with that value) and `required_claims`. Set `WAG_CLIENT_ID` to the application's
 `client_id`. The issuer must be reachable from the CP; for a CP in Docker, set
 `WAG_PLATFORM_ISSUER` (and register) `http://host.docker.internal:3200/api/workload`.
+
+## Identity Assertion JWT Authorization Grant (ID-JAG)
+
+An ID-JAG
+([draft-ietf-oauth-identity-assertion-authz-grant](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/))
+is a short-lived JWT (`typ: oauth-id-jag+jwt`) in which an enterprise identity
+provider grants an agent access to another application on behalf of a person
+it has signed in, presented with the RFC 7523 `jwt-bearer` grant. Where a WAG's
+`sub` is the agent, an ID-JAG's `sub` is the person: the token the Control
+Plane mints acts for that person, as a `customer` member, with the
+application's agent as the actor.
+
+Here the sample is the enterprise IdP (`/idjag`). `POST /api/idjag/token`:
+
+1. reads the Control Plane's MCP resource id from
+   `{CP}/.well-known/oauth-protected-resource` (or `IDJAG_RESOURCE`);
+2. signs an ID-JAG: `iss: ENTERPRISE_IDP_ISSUER`, `sub` from the request's
+   `user` (default `alice`), `aud` the resource id, `client_id: IDJAG_CLIENT_ID`,
+   5-minute `exp`, random `jti`, optional `scope` and `email`;
+3. posts it to `{CP}/v1/oauth/token` as
+   `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` with `client_id`,
+   `project` and `resource`.
+
+The CP verifies it against `{ENTERPRISE_IDP_ISSUER}/.well-known/jwks.json`,
+served by `/api/enterprise/.well-known/jwks.json`, refuses a reused `jti`, caps
+the `scope` claim to the application's ceiling, and returns
+`{access_token, token_type, expires_in, scope, dp_url}`. The same person
+resolves to the same member every time (`{application_idp_id}:{sub}`). The page
+runs a task with the token like the other modes, so the partner MCP's
+identity assertion names the person.
+
+**The Control Plane must serve an MCP resource.** The grant is off until its
+operator sets `MCP_RESOURCE_ID`, the `aud` every ID-JAG must carry; until then
+`{CP}/.well-known/oauth-protected-resource` answers 404 and `/idjag` says so.
+For a local Control Plane, set it in `apps/controlplane-api/.env`: any URI
+naming the resource, such as `MCP_RESOURCE_ID=https://mcp.introspection.dev`
+as that app's `.env.example` shows.
+
+Register the IdP on a `jwks` application (`scripts/setup.sh` creates "Auth
+example enterprise IdP" and does this):
+
+```bash
+introspection applications create --type jwks --name "Auth example enterprise IdP"
+# → client_id → IDJAG_CLIENT_ID (note the printed `id` for --app below)
+introspection applications idps create --app <application id> \
+  --issuer http://localhost:3200/api/enterprise
+```
+
+A registration with no `--grant-profile` is an end-user federation, which is
+what an ID-JAG needs; a `wag` registration is never read for one. The signing
+key is generated at startup unless `ENTERPRISE_IDP_PRIVATE_JWK` holds a private
+EC P-256 JWK. The issuer must be reachable from the CP; for a CP in Docker, run
+`scripts/setup.sh --platform-issuer http://host.docker.internal:3200/api/workload`,
+which moves this issuer to the same host.
+
+The platform verifies ID-JAGs; it does not yet issue them to partners. To call
+a partner as a person, use the identity assertion (`/jwks` and `/api/mcp`); to
+call one as the runtime, use a WAG (above).
 
 ## Database-enforced isolation (RLS) — optional
 
