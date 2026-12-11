@@ -15,19 +15,6 @@ runtime, **with no API key in the browser**.
 > does in deployment. Works against the hosted platform
 > (`https://api.introspection.dev`) or a self-hosted stack.
 
-## What it demonstrates
-
-| Mode               | For                                            | The task runs as        |
-| ------------------ | ---------------------------------------------- | ----------------------- |
-| `/jwks`            | your own IdP: Supabase, Auth0, any JWKS issuer | a `customer` member     |
-| `/spa`             | sign-in on Introspection's hosted login        | the signed-in member    |
-| `/service-account` | servers and CI, with no end users              | the application's agent |
-| `/wag`             | agents your platform runs and vouches for      | the application's agent |
-| `/idjag`           | your IdP granting an agent access for a person | a `customer` member     |
-
-The app also serves a partner MCP server, `/api/mcp`, which the agent calls and
-which authenticates each call by the identity the platform asserts.
-
 ## Quickstart
 
 You need Node ≥ 22, `pnpm`, `jq`, [`cloudflared`](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
@@ -64,26 +51,21 @@ name. Run it yourself for its options (`scripts/setup.sh --help`). Against a loc
 
 ## Try each mode
 
-Each page signs in its way, runs a task on a runtime and streams it, ending with
-`✓ conversation logged`. The default prompt on each page is the one to use.
+Each page signs in its way, runs a task and streams it, ending with
+`✓ conversation logged`; use the page's default prompt.
 
-| Page               | Needs, beyond setup                                                | You should see                                                                    |
-| ------------------ | ------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
-| `/service-account` | nothing                                                            | the agent's answer; the task runs as the service account's agent                  |
-| `/idjag`           | nothing                                                            | the agent names a `customer` member for `alice`, the person in the ID-JAG         |
-| `/wag`             | [the WAG runtime](docs/wag-authorization-grant.md#the-wag-runtime) | `set_value` / `get_value` results saying `sub_type=workload, type=workload_grant` |
-| `/jwks`, `/spa`    | your own IdP: [manual setup](docs/setup.md#manual-setup)           | the agent's answer as the signed-in person                                        |
+| Mode               | For                                            | Needs                                                            | You should see                                                         |
+| ------------------ | ---------------------------------------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `/service-account` | servers and CI, with no end users              | nothing                                                          | the agent's answer, as the application's agent                         |
+| `/idjag`           | your IdP granting an agent access for a person | the tunnel                                                       | the agent names a `customer` member for `alice`                        |
+| `/wag`             | agents your platform runs and vouches for      | the tunnel and [the WAG runtime](docs/wag.md#the-wag-runtime)    | `set_value` / `get_value` via `sub_type=workload, type=workload_grant` |
+| `/jwks`            | your own IdP: Supabase, Auth0, any JWKS issuer | your IdP: [manual setup](docs/setup.md#manual-setup)             | the agent's answer, as a `customer` member                             |
+| `/spa`             | sign-in on Introspection's hosted login        | an `spa` application: [manual setup](docs/setup.md#manual-setup) | the agent's answer, as the signed-in member                            |
 
-- **`/service-account`**: server credentials, no end user.
-- **`/idjag`**: this app is an enterprise IdP. It signs an
-  [ID-JAG](docs/id-jag.md) for a person,
-  and the Control Plane mints a token for them as a `customer` member, with the
-  application's agent as the actor.
-- **`/wag`**: this app is a workload platform and the partner at once. It
-  signs a [WAG](docs/wag-authorization-grant.md) for its agent and gets a token
-  for the application's agent member ([B](docs/wag-authorization-grant.md#b-the-partners-agent-calls-the-platform-wag)),
-  and the task's runtime calls this app's MCP server with a WAG of its own
-  ([A](docs/wag-authorization-grant.md#a-the-platforms-runtime-calls-the-partner-apiwag-apimcp)).
+How [ID-JAG](docs/id-jag.md) and [WAG](docs/wag.md) work, in both directions,
+is in `docs/`. The app also serves a partner MCP server, `/api/mcp`, which the
+agent calls and which authenticates each call by the identity the platform
+asserts.
 
 ## Against a local stack
 
@@ -97,6 +79,6 @@ is `:8002`, and `pnpm dev` serves `/api/mcp` over TLS on
 ## More
 
 - [Setting up](docs/setup.md): what `setup.sh` does, the application types, manual setup for `/jwks` and `/spa`, and database-enforced isolation (RLS).
-- [Workload Authorization Grant](docs/wag-authorization-grant.md): both directions, and creating the WAG runtime.
+- [Workload Authorization Grant](docs/wag.md): both directions, and creating the WAG runtime.
 - [ID-JAG](docs/id-jag.md): the enterprise-IdP grant.
 - Applications: https://docs.introspection.dev/platform/applications
