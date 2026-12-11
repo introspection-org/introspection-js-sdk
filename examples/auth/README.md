@@ -20,10 +20,6 @@ pnpm install                                # from the repository root, Node ≥
 introspection login                         # an organization owner; selects your project
 ```
 
-`introspection login` chooses the Control Plane, production unless you pass
-`--url`. It must be an organization owner: creating applications is an owner
-operation, and an API key can't do it.
-
 ## Quickstart
 
 ```bash
