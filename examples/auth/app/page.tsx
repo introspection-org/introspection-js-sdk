@@ -91,10 +91,6 @@ export default function Home() {
           ))}
         </div>
         <p className="field-help">
-          A mobile or desktop app uses a <code>native</code> application
-          instead: see <code>examples/api/native-email-code.ts</code>.
-        </p>
-        <p className="field-help">
           <span className="badge">tunnel</span> The platform calls this app, so
           against a hosted stack run <code>pnpm tunnel</code> first.
         </p>
