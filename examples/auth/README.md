@@ -39,20 +39,21 @@ npm install -g @introspection-ai/cli
 introspection login                          # selects your project
 
 cd examples/auth
-pnpm dev                                     # terminal 1 → http://localhost:3200
-TUNNEL_DOMAIN=intro.dev pnpm tunnel          # terminal 2 → https://dev-<you>-auth.intro.dev
-TUNNEL_DOMAIN=intro.dev scripts/setup.sh     # terminal 3, then restart pnpm dev
+pnpm dev            # terminal 1 → http://localhost:3200
+pnpm tunnel         # terminal 2 → https://<name>.trycloudflare.com
+scripts/setup.sh    # terminal 3, then restart pnpm dev
 ```
 
 The platform reaches this app, not just your browser: the Control Plane fetches
 its signing keys and a sandbox calls its MCP server, so `pnpm tunnel` puts it on
-public HTTPS. With `TUNNEL_DOMAIN`, a domain in your Cloudflare account
-(`cloudflared tunnel login` once), the host is `dev-<you>-auth.<domain>` on every
-run; without it, a quick tunnel's `*.trycloudflare.com` host, new each run, which
-setup then takes as `--platform-issuer https://<host>/api/workload`. While the
-tunnel runs, anyone with the host can call this app's token routes: stop it when
-you finish. Open the pages on `http://localhost:3200`; the tunnel host works in a
-browser too once `pnpm dev` has restarted with `TUNNEL_DOMAIN` set.
+public HTTPS through a Cloudflare quick tunnel, which needs no account. Setup
+registers that host, which changes each time the tunnel starts: after a restart,
+rerun `scripts/setup.sh --force`. For a host that stays the same, set
+`TUNNEL_DOMAIN` to a domain in your own Cloudflare account (`cloudflared tunnel
+login` once) for both commands; the host is then `dev-<you>-auth.<domain>`.
+
+While the tunnel runs, anyone with its host can call this app's token routes:
+stop it when you finish. Open the pages on `http://localhost:3200`.
 
 Setup creates the applications, registers this app's issuers and writes
 `.env.local`; a rerun reuses them by name (`--force` updates `.env.local` in

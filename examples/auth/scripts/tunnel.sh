@@ -2,13 +2,14 @@
 # `pnpm tunnel`: this app on public HTTPS, which a hosted Control Plane needs to
 # fetch its issuers' keys and a hosted sandbox to call its MCP server.
 #
-# With TUNNEL_DOMAIN (from the environment or .env.local), a domain in your
-# Cloudflare account (`cloudflared tunnel login` once), the host is dev-<you>-auth.<domain> on the named tunnel
-# dev-<you>-auth, the same every run, so the issuers setup.sh registers keep
-# working. Without it, a quick tunnel's host, new each run.
+# By default a Cloudflare quick tunnel, which needs no account and gets a new
+# *.trycloudflare.com host each run. With TUNNEL_DOMAIN, a domain in your own
+# Cloudflare account (`cloudflared tunnel login` once), the named tunnel
+# dev-<you>-auth on dev-<you>-auth.<domain>, the same host every run. Either
+# way the host goes in .tunnel-host, where setup.sh and `pnpm dev` read it.
 #
 # Env:
-#   TUNNEL_DOMAIN  a Cloudflare domain for a stable host, such as intro.dev
+#   TUNNEL_DOMAIN  a domain in your Cloudflare account, for a stable host
 #   TUNNEL_DEV     <you> in the names (default `whoami`)
 #   AUTH_PORT      the local port `pnpm dev` serves (default 3200)
 set -euo pipefail
@@ -27,10 +28,11 @@ command -v cloudflared >/dev/null 2>&1 || fail "install cloudflared first: brew 
 lsof -ti "tcp:$PORT" -sTCP:LISTEN >/dev/null 2>&1 || fail "nothing listens on :$PORT: run \`pnpm dev\` first"
 
 PIDS=()
-trap 'kill "${PIDS[@]}" 2>/dev/null || true' EXIT
+# A quick tunnel's host dies with it, so nothing may go on reading it.
+trap 'kill "${PIDS[@]}" 2>/dev/null || true; [ -n "$TUNNEL_DOMAIN" ] || rm -f "$TUNNEL_HOST_FILE"' EXIT
 
 LOG="$(mktemp "${TMPDIR:-/tmp}/auth-tunnel.XXXXXX")"
-if [ -n "$TUNNEL_HOST" ]; then
+if [ -n "$TUNNEL_DOMAIN" ]; then
   # A tunnel name is account-wide and a host routes to one tunnel, so both are per developer.
   NAME="$TUNNEL_NAME"
   HOST="$TUNNEL_HOST"
@@ -45,12 +47,13 @@ if [ -n "$TUNNEL_HOST" ]; then
 else
   cloudflared tunnel --no-autoupdate --url "http://localhost:$PORT" >"$LOG" 2>&1 &
   PIDS+=($!)
+  HOST=
   for _ in $(seq 60); do
     HOST="$(grep -oE '[a-z0-9-]+\.trycloudflare\.com' "$LOG" | head -1 || true)"
     [ -n "$HOST" ] && break
     sleep 1
   done
-  [ -n "${HOST:-}" ] || fail "the tunnel did not start; its log: $LOG"
+  [ -n "$HOST" ] || fail "the tunnel did not start; its log: $LOG"
 fi
 
 # A new tunnel or DNS route answers a few seconds after it starts.
@@ -61,10 +64,11 @@ done
 curl -fsS -m 10 -o /dev/null "https://$HOST/api/enterprise/.well-known/jwks.json" ||
   fail "https://$HOST does not answer; its log: $LOG"
 
+printf '%s\n' "$HOST" >"$TUNNEL_HOST_FILE"
 say "https://$HOST serves this app"
-if [ -n "$TUNNEL_HOST" ]; then
-  say "set up against it: TUNNEL_DOMAIN=$TUNNEL_DOMAIN scripts/setup.sh --force"
+if [ "$(sed -n 's/^WAG_PLATFORM_ISSUER=//p' .env.local 2>/dev/null | tail -n 1)" = "https://$HOST/api/workload" ]; then
+  say "setup already registers this host; restart pnpm dev to open the pages on it too"
 else
-  say "set up against it: scripts/setup.sh --force --platform-issuer https://$HOST/api/workload"
+  say "now run scripts/setup.sh --force, which registers this host, then restart pnpm dev"
 fi
 wait

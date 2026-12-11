@@ -1,11 +1,12 @@
+import { existsSync, readFileSync } from "node:fs";
+
 import type { NextConfig } from "next";
 
-// `pnpm tunnel`'s host, so the dev server serves its scripts to a browser on it.
-const tunnelHost = process.env.TUNNEL_DOMAIN
-  ? `dev-${(process.env.TUNNEL_DEV || process.env.USER || "")
-      .toLowerCase()
-      .replace(/[^a-z0-9-]/g, "-")}-auth.${process.env.TUNNEL_DOMAIN}`
-  : undefined;
+// The host `pnpm tunnel` serves, so the dev server serves its scripts to a
+// browser on it.
+const tunnelHost = existsSync(".tunnel-host")
+  ? readFileSync(".tunnel-host", "utf8").trim()
+  : "";
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,

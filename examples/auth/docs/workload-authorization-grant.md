@@ -119,7 +119,7 @@ with that value) and `required_claims`. Set `WAG_CLIENT_ID` to the application's
 once per project, with `HOST` your tunnel host:
 
 ```bash
-HOST=dev-<you>-auth.intro.dev
+HOST=$(cat .tunnel-host)      # the host `pnpm tunnel` serves
 APP=$(introspection applications list -o json \
   | jq -r '.[] | select(.name=="Auth example workload platform") | .id')
 introspection connectors create --name "Auth example WAG" --slug auth-example-wag \

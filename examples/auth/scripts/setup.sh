@@ -19,15 +19,14 @@
 # The Control Plane is the one `introspection login` chose (production unless it
 # was given --url). A hosted Control Plane fetches this app's keys and a sandbox
 # calls its MCP server, so the app must be on public HTTPS (deployed, or
-# `pnpm tunnel`). With TUNNEL_DOMAIN set (or saved in .env.local), the issuer is
-# https://dev-<you>-auth.<domain>, the host `pnpm tunnel` serves; otherwise
-# --platform-issuer names it.
+# `pnpm tunnel`), and the issuers default to the host the running `pnpm tunnel`
+# serves; --platform-issuer names another.
 # A login to a local stack (`introspection login --url http://localhost:8000`)
 # needs no public host.
 #
 # Options:
 #   --platform-issuer URL  WAG_PLATFORM_ISSUER, https://<this app's public
-#                          host>/api/workload (default: the TUNNEL_DOMAIN host
+#                          host>/api/workload (default: the `pnpm tunnel` host
 #                          against a hosted Control Plane, http://localhost:3200
 #                          against a local one).
 #                          WAG_AS_ISSUER and ENTERPRISE_IDP_ISSUER take the same
@@ -114,7 +113,7 @@ if [ -n "$LOCAL" ]; then
 else
   PLATFORM_ISSUER="${PLATFORM_ISSUER:-${TUNNEL_HOST:+https://$TUNNEL_HOST/api/workload}}"
   [[ "$PLATFORM_ISSUER" == https://* ]] ||
-    fail "$CP_URL fetches this app's keys, so serve it on public HTTPS: set TUNNEL_DOMAIN (such as intro.dev) and run \`pnpm tunnel\`, or pass --platform-issuer https://<a public host>/api/workload"
+    fail "$CP_URL fetches this app's keys, so serve it on public HTTPS: run \`pnpm tunnel\` first, or pass --platform-issuer https://<a public host>/api/workload"
 fi
 PLATFORM_ISSUER="${PLATFORM_ISSUER%/}"
 AS_ISSUER="${PLATFORM_ISSUER%/api/workload}/api/wag"
