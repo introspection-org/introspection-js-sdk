@@ -67,7 +67,52 @@ https://docs.introspection.dev/platform/applications.
   `{issuer}/.well-known/jwks.json`. Legacy HS256 shared-secret tokens are
   rejected. (`/spa` and `/service-account` need no external IdP.)
 
-## Create the applications
+## Set up with the CLI
+
+`scripts/setup.sh` creates the applications the service-account and
+`/workload` modes need on whichever stack `introspection login` chose (a local
+`http://localhost:8000` or the hosted platform), then writes `.env.local`. It
+needs the CLI, `jq` and Node:
+
+```bash
+npm install -g @introspection-ai/cli
+introspection login                 # as an org owner; selects your project
+
+cd examples/auth
+pnpm run setup:apps                 # or: scripts/setup.sh
+pnpm dev                            # → http://localhost:3200
+```
+
+It reads the Control Plane URL and project from `introspection whoami`, then:
+
+- creates a `service_account` application, "Auth example service account", and
+  a client secret for it (`INTROSPECTION_SERVICE_ACCOUNT_CLIENT_ID` / `_SECRET`);
+- creates a `jwks` application, "Auth example workload platform"
+  (`WAG_CLIENT_ID`, and `WAG_TRUSTED_ISSUERS` as
+  `{CP}/v1/applications/{client_id}`), and registers this app as its workload
+  platform with `introspection applications idps create --grant-profile wag`
+  (see [Workload Authorization Grant](#workload-authorization-grant); the flag
+  ships in the CLI release that follows introspection-sdk 0.61.0). A CLI
+  without `--grant-profile` gets a `fetch` to paste into the browser console
+  of the Introspection web app instead;
+- generates `WAG_PLATFORM_PRIVATE_JWK`, so restarts keep the key the Control
+  Plane has cached;
+- sets `NEXT_PUBLIC_INTROSPECTION_PROJECT`, `NEXT_PUBLIC_INTROSPECTION_CP_URL`
+  and, for a local Control Plane on `:8000`, `INTROSPECTION_DP_URL` (`:8002`).
+
+The secret goes into `.env.local` (mode `600`) and is never printed. A rerun
+reuses the applications by name; it leaves an existing `.env.local` alone
+unless you pass `--force`, which updates it in place and keeps its secret and
+signing key. `--platform-issuer URL` changes `WAG_PLATFORM_ISSUER` (and
+`WAG_AS_ISSUER` on the same host): for a Control Plane in Docker, pass
+`http://host.docker.internal:3200/api/workload`. `--project` and `--url`
+override what the login chose; `--help` lists the options.
+
+The `/spa`, `/jwks` (federated Supabase sign-in) and MCP/RLS modes need your
+own IdP, so the script leaves their variables as `.env.example` has them: set
+them up with the manual steps below.
+
+## Manual setup
 
 Install the CLI, authenticate once as an org owner, then create one application
 per mode. Note each printed `client_id` for the env vars below.
@@ -184,22 +229,33 @@ are `400 {error, error_description}`, the description naming who must act.
 
 The `issuer` in the metadata must equal, exactly, the URL the platform's
 connector is configured with. Point the platform at it with a `workload_grant`
-connector on a typed application (this needs a CLI release that knows
-`workload_grant`):
+connector on a typed application, such as the `jwks` application
+`scripts/setup.sh` creates (this needs the CLI release that follows
+introspection-sdk 0.61.0):
 
 ```bash
-introspection connectors create --slug hello-wag --provider custom \
-  --auth-mode workload_grant --app <typed application id> \
+introspection connectors create --name "Auth example WAG" --slug auth-example-wag \
+  --provider custom --auth-mode workload-grant \
+  --application-id <typed application id> \
   --assertion-audience http://localhost:3200/api/wag \
-  --api-host localhost:3200 --scope set_value
+  --api-host host.docker.internal --scope get_value --scope set_value
+introspection bindings endpoints create --name "Auth example partner MCP (WAG)" \
+  --kind mcp --mcp-server-id partner --connector auth-example-wag \
+  --endpoint-url http://host.docker.internal:3200/api/mcp
 ```
 
+`--application-id` takes the application's `id`, not its `client_id`;
+`--assertion-algorithm ES256|ES384|ES512|ML-DSA-65` pins the signing algorithm.
+`--api-host` is a bare host, without a port: the endpoint's host must match it.
+
 Then add `{CP}/v1/applications/<that application's client_id>` to
-`WAG_TRUSTED_ISSUERS`. Use URLs the platform's sandboxes can reach (for a local
-stack in Docker, `host.docker.internal` rather than `localhost`) for
-`WAG_AS_ISSUER`, the connector's audience and `MCP_SERVER_URL` alike. The key and
-the replay set live in memory, so a multi-instance deployment needs a persistent
-key and a shared replay store.
+`WAG_TRUSTED_ISSUERS`. Two parties reach this app, from different places. The
+Control Plane fetches the metadata and exchanges the WAG, so `WAG_AS_ISSUER` and
+the connector's audience must be a URL it reaches (`localhost` for a Control
+Plane run with `make dev`). The sandbox calls the MCP server, so the endpoint
+URL and `MCP_SERVER_URL` must be one it reaches (`host.docker.internal` for a
+sandbox in Docker). The key and the replay set live in memory, so a
+multi-instance deployment needs a persistent key and a shared replay store.
 
 ### B. The partner's agent calls the platform (`/workload`)
 
@@ -221,8 +277,17 @@ The signing key is generated at startup unless `WAG_PLATFORM_PRIVATE_JWK` holds
 a private EC P-256 JWK; set it for anything that restarts, since a new key
 invalidates what the CP has cached.
 
-Register the issuer on the CP (not automated here). A `jwks` application created
-after the WAG release is `typed`; add a WAG registration to it:
+Register the issuer on the CP (`scripts/setup.sh` does this). A `jwks`
+application created after the WAG release is `typed`; add a WAG registration to
+it:
+
+```bash
+introspection applications idps create --app <application id> \
+  --issuer http://localhost:3200/api/workload --grant-profile wag
+# optional: --tenant-claim C --tenant-value V, --required-claim CLAIM=VALUE (repeatable)
+```
+
+On a CLI without `--grant-profile`, post the same body to the Control Plane:
 
 ```bash
 curl -X POST "$CP/v1/applications/<application id>/idps" \

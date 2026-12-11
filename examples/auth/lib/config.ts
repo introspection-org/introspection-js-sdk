@@ -55,7 +55,7 @@ export function spaClientId(): string {
  * sample runtime slug.
  */
 export function runtime(): string {
-  return process.env.INTRO_RUNTIME ?? "coding-agent";
+  return process.env.INTRO_RUNTIME || "coding-agent";
 }
 
 /**
@@ -65,7 +65,7 @@ export function runtime(): string {
  */
 export function controlPlaneUrl(): string {
   return (
-    process.env.NEXT_PUBLIC_INTROSPECTION_CP_URL ?? "http://localhost:8000"
+    process.env.NEXT_PUBLIC_INTROSPECTION_CP_URL || "http://localhost:8000"
   ).replace(/\/+$/, "");
 }
 
@@ -77,13 +77,13 @@ export function controlPlaneUrl(): string {
  */
 export function project(): string {
   return (
-    process.env.INTRO_PROJECT ?? required("NEXT_PUBLIC_INTROSPECTION_PROJECT")
+    process.env.INTRO_PROJECT || required("NEXT_PUBLIC_INTROSPECTION_PROJECT")
   );
 }
 
 export function zitadelIssuerUrl(): string {
   return (
-    process.env.NEXT_PUBLIC_ZITADEL_ISSUER_URL ?? "http://localhost:8009"
+    process.env.NEXT_PUBLIC_ZITADEL_ISSUER_URL || "http://localhost:8009"
   ).replace(/\/+$/, "");
 }
 

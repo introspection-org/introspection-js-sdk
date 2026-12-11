@@ -4,15 +4,16 @@ const BODY_LOG_LIMIT = 2000;
 
 function dpUrl(): string {
   return (
-    process.env.INTROSPECTION_DP_URL ??
-    process.env.NEXT_PUBLIC_INTROSPECTION_DP_URL ??
+    process.env.INTROSPECTION_DP_URL ||
+    process.env.NEXT_PUBLIC_INTROSPECTION_DP_URL ||
     "http://localhost:8002"
   ).replace(/\/+$/, "");
 }
 
+// The Data Plane refuses a cookie-bearing write without an allowed Origin.
 function forwardHeaders(request: Request): Headers {
   const headers = new Headers();
-  for (const name of ["content-type", "accept", "cookie"] as const) {
+  for (const name of ["content-type", "accept", "cookie", "origin"] as const) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }

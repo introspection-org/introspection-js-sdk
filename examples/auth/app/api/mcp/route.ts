@@ -82,7 +82,7 @@ const MCP_PROTOCOL_VERSION = "2025-06-18";
  * comma-separated list — one URL per linked application (jwks + spa), so
  * both identity rungs verify against their own app's keys.
  */
-const ASSERTION_JWKS_URLS = (process.env.MCP_ASSERTION_JWKS_URL ?? "")
+const ASSERTION_JWKS_URLS = (process.env.MCP_ASSERTION_JWKS_URL || "")
   .split(",")
   .map((url) => url.trim())
   .filter(Boolean);
@@ -96,7 +96,7 @@ const jwksSets = ASSERTION_JWKS_URLS.map((url) =>
  */
 const SUPABASE_URL = (
   process.env.NEXT_PUBLIC_SUPABASE_URL?.trim() ||
-  (process.env.NEXT_PUBLIC_IDP_ISSUER ?? "")
+  (process.env.NEXT_PUBLIC_IDP_ISSUER || "")
     .trim()
     .replace(/\/auth\/v1\/?$/, "")
 ).replace(/\/+$/, "");
@@ -108,7 +108,7 @@ const SUPABASE_PUBLISHABLE_KEY =
  * https://app-<…>.dpl.myneon.app. Bearer-only: Neon authorizes from the JWT
  * alone, no apikey header.
  */
-const NEON_DATA_API_URL = (process.env.NEON_DATA_API_URL ?? "")
+const NEON_DATA_API_URL = (process.env.NEON_DATA_API_URL || "")
   .trim()
   .replace(/\/+$/, "");
 

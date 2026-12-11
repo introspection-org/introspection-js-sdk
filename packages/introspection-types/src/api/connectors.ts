@@ -1,3 +1,4 @@
+import type { AssertionAlgorithm } from "./applications.js";
 import type { CursorParams, Environment, IsoDate, Uuid } from "./common.js";
 import type { RunIdentityInput } from "./runner.js";
 
@@ -13,6 +14,8 @@ import type { RunIdentityInput } from "./runner.js";
  * - `"aauth"`              — AAuth: the platform is the connector's Agent
  *   Provider and its egress signs for the session; approvals come from
  *   `person_server_url`. Requires `person_server_url` and `application_id`.
+ * - `"workload_grant"`     — the runtime presents a Workload Authorization
+ *   Grant at the provider's authorization server.
  */
 export type ConnectorAuthMode =
   | "static"
@@ -21,7 +24,8 @@ export type ConnectorAuthMode =
   | "identity_assertion"
   | "federated_exchange"
   | "person_authorized"
-  | "aauth";
+  | "aauth"
+  | "workload_grant";
 
 export type ConnectorStatus = "pending" | "active" | "error";
 
@@ -101,6 +105,7 @@ export interface Connector {
   person_server_url?: string | null;
   application_id?: Uuid | null;
   assertion_audience?: string | null;
+  assertion_algorithm?: AssertionAlgorithm | null;
   webhook_url?: string | null;
   status: ConnectorStatus;
   created_by_member_id?: Uuid | null;
@@ -178,6 +183,7 @@ export interface ConnectorCreateParams {
   /** Required for an `aauth` connector. */
   application_id?: Uuid;
   assertion_audience?: string;
+  assertion_algorithm?: AssertionAlgorithm;
   webhook_url?: string;
   /** Cedar entities for the recipe's policies; see {@link PolicyEntity}. */
   policy_entities?: PolicyEntity[];
