@@ -81,9 +81,18 @@ introspection login                 # as an org owner; selects your project
 
 cd examples/auth
 pnpm dev                            # → http://localhost:3200
-cloudflared tunnel --url http://localhost:3200   # → https://<name>.trycloudflare.com
-scripts/setup.sh --platform-issuer https://<name>.trycloudflare.com/api/workload
+TUNNEL_DOMAIN=intro.dev pnpm tunnel # → https://dev-<you>-auth.intro.dev
+TUNNEL_DOMAIN=intro.dev scripts/setup.sh
 ```
+
+`pnpm tunnel` puts this app on public HTTPS through Cloudflare. With
+`TUNNEL_DOMAIN`, a domain in your Cloudflare account (`cloudflared tunnel login`
+once), the host is `dev-<you>-auth.<domain>` every run; without it, a quick
+tunnel's `*.trycloudflare.com` host, new each run, which setup then needs as
+`--platform-issuer https://<host>/api/workload`. Setup derives the issuers from
+`TUNNEL_DOMAIN` and saves it in `.env.local`, so later runs of either script need
+not set it again. While it runs, anyone with the
+host can call this app's token routes, so stop it when you finish.
 
 Restart `pnpm dev` after setup so it reads `.env.local`.
 
@@ -117,10 +126,11 @@ lists the options.
 The Control Plane fetches this app's signing keys from its issuers
 (`/api/workload`, `/api/enterprise`) and calls its WAG token endpoint
 (`/api/wag`), and a sandbox calls its MCP server (`/api/mcp`), so the app must be
-on public HTTPS: a tunnel to `pnpm dev`, as above, or a deployment.
+on public HTTPS: `pnpm tunnel`, as above, or a deployment.
 `--platform-issuer` names that host, and `MCP_SERVER_URL` becomes its `/api/mcp`
-(`--mcp-url` overrides it). A quick tunnel's host changes on every start: rerun
-setup with `--force` after a restart, since the issuers are registered by URL.
+(`--mcp-url` overrides it). A quick tunnel's host changes on every start, so
+rerun setup with `--force` after a restart, since the issuers are registered by
+URL; a `TUNNEL_DOMAIN` host does not change.
 
 ### Against a local stack
 

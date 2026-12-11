@@ -19,14 +19,17 @@
 # The Control Plane is the one `introspection login` chose (production unless it
 # was given --url). A hosted Control Plane fetches this app's keys and a sandbox
 # calls its MCP server, so the app must be on public HTTPS (deployed, or
-# `cloudflared tunnel --url http://localhost:3200`) and --platform-issuer names it.
+# `pnpm tunnel`). With TUNNEL_DOMAIN set (or saved in .env.local), the issuer is
+# https://dev-<you>-auth.<domain>, the host `pnpm tunnel` serves; otherwise
+# --platform-issuer names it.
 # A login to a local stack (`introspection login --url http://localhost:8000`)
 # needs no public host.
 #
 # Options:
 #   --platform-issuer URL  WAG_PLATFORM_ISSUER, https://<this app's public
-#                          host>/api/workload; required against a hosted Control
-#                          Plane (a local one defaults to http://localhost:3200).
+#                          host>/api/workload (default: the TUNNEL_DOMAIN host
+#                          against a hosted Control Plane, http://localhost:3200
+#                          against a local one).
 #                          WAG_AS_ISSUER and ENTERPRISE_IDP_ISSUER take the same
 #                          host, at /api/wag and /api/enterprise
 #   --project SLUG_OR_ID   the project (default: the one from `introspection login`)
@@ -47,6 +50,8 @@
 #                          dev-local-mcp) `pnpm dev` serves /api/mcp with on :3443
 #   --force                update an existing .env.local
 set -euo pipefail
+cd "$(dirname "$0")/.."
+. scripts/tunnel-host.sh
 
 SA_NAME="Auth example service account"
 WAG_NAME="Auth example workload platform"
@@ -81,10 +86,6 @@ while [ $# -gt 0 ]; do
     *) fail "unknown option $1 (see --help)" ;;
   esac
 done
-PLATFORM_ISSUER="${PLATFORM_ISSUER%/}"
-AS_ISSUER="${PLATFORM_ISSUER%/api/workload}/api/wag"
-ENTERPRISE_ISSUER="${PLATFORM_ISSUER%/api/workload}/api/enterprise"
-cd "$(dirname "$0")/.."
 
 command -v introspection >/dev/null 2>&1 ||
   fail "the introspection CLI is not installed: npm install -g @introspection-ai/cli"
@@ -110,9 +111,14 @@ case "$CP_URL" in
 esac
 if [ -n "$LOCAL" ]; then
   PLATFORM_ISSUER="${PLATFORM_ISSUER:-http://localhost:3200/api/workload}"
-elif [[ "$PLATFORM_ISSUER" != https://* ]]; then
-  fail "$CP_URL fetches this app's keys, so serve it on public HTTPS (deploy it, or run \`cloudflared tunnel --url http://localhost:3200\`) and pass --platform-issuer https://<that host>/api/workload"
+else
+  PLATFORM_ISSUER="${PLATFORM_ISSUER:-${TUNNEL_HOST:+https://$TUNNEL_HOST/api/workload}}"
+  [[ "$PLATFORM_ISSUER" == https://* ]] ||
+    fail "$CP_URL fetches this app's keys, so serve it on public HTTPS: set TUNNEL_DOMAIN (such as intro.dev) and run \`pnpm tunnel\`, or pass --platform-issuer https://<a public host>/api/workload"
 fi
+PLATFORM_ISSUER="${PLATFORM_ISSUER%/}"
+AS_ISSUER="${PLATFORM_ISSUER%/api/workload}/api/wag"
+ENTERPRISE_ISSUER="${PLATFORM_ISSUER%/api/workload}/api/enterprise"
 PROJECT="${PROJECT:-$(jq -r '.project_id // empty' <<<"$whoami")}"
 [ -n "$PROJECT" ] || fail "the login selected no project: pass --project <slug-or-id>"
 
@@ -280,6 +286,7 @@ unset_env() {
 }
 
 set_env NEXT_PUBLIC_INTROSPECTION_PROJECT "$PROJECT"
+if [ -n "$TUNNEL_DOMAIN" ]; then set_env TUNNEL_DOMAIN "$TUNNEL_DOMAIN"; fi
 set_env NEXT_PUBLIC_INTROSPECTION_CP_URL "$CP_URL"
 if [ -n "$DP_URL" ]; then set_env INTROSPECTION_DP_URL "$DP_URL"; else unset_env INTROSPECTION_DP_URL; fi
 set_env INTROSPECTION_RUNTIME "$RUNTIME"
