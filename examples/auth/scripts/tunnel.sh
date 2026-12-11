@@ -25,7 +25,6 @@ fail() {
 }
 
 command -v cloudflared >/dev/null 2>&1 || fail "install cloudflared first: brew install cloudflared"
-lsof -ti "tcp:$PORT" -sTCP:LISTEN >/dev/null 2>&1 || fail "nothing listens on :$PORT: run \`pnpm dev\` first"
 
 PIDS=()
 # A quick tunnel's host dies with it, so nothing may go on reading it.
@@ -56,19 +55,21 @@ else
   [ -n "$HOST" ] || fail "the tunnel did not start; its log: $LOG"
 fi
 
-# A new tunnel or DNS route answers a few seconds after it starts.
+# A new tunnel or DNS route answers a few seconds after it starts. Any HTTP
+# status will do: before `pnpm dev` runs, Cloudflare answers for it with a 502.
+STATUS=000
 for _ in $(seq 45); do
-  curl -fsS -m 10 -o /dev/null "https://$HOST/api/enterprise/.well-known/jwks.json" 2>/dev/null && break
+  STATUS="$(curl -s -m 10 -o /dev/null -w '%{http_code}' "https://$HOST/" 2>/dev/null || true)"
+  [ "$STATUS" != 000 ] && break
   sleep 2
 done
-curl -fsS -m 10 -o /dev/null "https://$HOST/api/enterprise/.well-known/jwks.json" ||
-  fail "https://$HOST does not answer; its log: $LOG"
+[ "$STATUS" != 000 ] || fail "https://$HOST does not answer; its log: $LOG"
 
 printf '%s\n' "$HOST" >"$TUNNEL_HOST_FILE"
 say "https://$HOST serves this app"
 if [ "$(sed -n 's/^WAG_PLATFORM_ISSUER=//p' .env.local 2>/dev/null | tail -n 1)" = "https://$HOST/api/workload" ]; then
-  say "setup already registers this host; restart pnpm dev to open the pages on it too"
+  say "setup already registers this host: run pnpm dev"
 else
-  say "now run scripts/setup.sh --force, which registers this host, then restart pnpm dev"
+  say "now run scripts/setup.sh --force, which registers this host, then pnpm dev"
 fi
 wait

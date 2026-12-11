@@ -336,7 +336,7 @@ fi
 
 cat >&2 <<EOF
 
-Next: pnpm dev, then open http://localhost:3200/service-account, /wag or /idjag.
+Next: pnpm dev (restart it if it is running), then open http://localhost:3200/service-account, /wag or /idjag.
 The /spa, /jwks (federated Supabase sign-in) and MCP/RLS modes need your own
 IdP and are left as .env.example has them: see README.md.
 EOF

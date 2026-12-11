@@ -39,16 +39,17 @@ npm install -g @introspection-ai/cli
 introspection login                          # selects your project
 
 cd examples/auth
-pnpm dev            # terminal 1 → http://localhost:3200
-pnpm tunnel         # terminal 2 → https://<name>.trycloudflare.com
-scripts/setup.sh    # terminal 3, then restart pnpm dev
+pnpm tunnel         # terminal 1 → https://<name>.trycloudflare.com
+scripts/setup.sh    # terminal 2: creates the applications, writes .env.local
+pnpm dev            # terminal 2 → http://localhost:3200
 ```
 
 The platform reaches this app, not just your browser: the Control Plane fetches
 its signing keys and a sandbox calls its MCP server, so `pnpm tunnel` puts it on
 public HTTPS through a Cloudflare quick tunnel, which needs no account. Setup
-registers that host, which changes each time the tunnel starts: after a restart,
-rerun `scripts/setup.sh --force`. For a host that stays the same, set
+registers that host, which changes each time the tunnel starts: after a tunnel
+restart, rerun `scripts/setup.sh --force` and restart `pnpm dev`, which reads
+`.env.local` only at startup. For a host that stays the same, set
 `TUNNEL_DOMAIN` to a domain in your own Cloudflare account (`cloudflared tunnel
 login` once) for both commands; the host is then `dev-<you>-auth.<domain>`.
 
