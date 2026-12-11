@@ -51,10 +51,10 @@ Each page signs in its way, runs a task and streams it, ending with
 | Mode               | For                                            | Needs                                                         | You should see                                                         |
 | ------------------ | ---------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `/service-account` | servers and CI, with no end users              | nothing                                                       | the agent's answer, as the application's agent                         |
+| `/spa`             | sign-in on Introspection's hosted login        | nothing                                                       | the agent's answer, as the signed-in member                            |
 | `/idjag`           | your IdP granting an agent access for a person | the tunnel                                                    | the agent names a `customer` member for `alice`                        |
 | `/wag`             | agents your platform runs and vouches for      | the tunnel and [the WAG runtime](docs/wag.md#the-wag-runtime) | `set_value` / `get_value` via `sub_type=workload, type=workload_grant` |
 | `/jwks`            | your own IdP: Supabase, Auth0, any JWKS issuer | your IdP: [manual setup](docs/setup.md#manual-setup)          | the agent's answer, as a `customer` member                             |
-| `/spa`             | sign-in on Introspection's hosted login        | nothing                                                       | the agent's answer, as the signed-in member                            |
 
 The app also serves a partner MCP server, `/api/mcp`, which the agent calls and
 which authenticates each call by the identity the platform asserts.

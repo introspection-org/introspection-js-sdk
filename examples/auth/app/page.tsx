@@ -14,10 +14,10 @@ const MODES: {
   tunnel?: boolean;
 }[] = [
   {
-    href: "/jwks",
-    who: "You have your own IdP: Supabase, Auth0, any JWKS issuer",
-    name: "JWKS",
-    hint: "Your IdP's token, verified against its published JWKS",
+    href: "/service-account",
+    who: "No end users: a server or CI job",
+    name: "Service account",
+    hint: "Client credentials with a server-side secret",
   },
   {
     href: "/spa",
@@ -26,10 +26,11 @@ const MODES: {
     hint: "Authorization code + PKCE, optionally brokering your IdP",
   },
   {
-    href: "/service-account",
-    who: "No end users: a server or CI job",
-    name: "Service account",
-    hint: "Client credentials with a server-side secret",
+    href: "/idjag",
+    who: "Your IdP grants an agent access for a person",
+    name: "ID-JAG",
+    hint: "Your IdP signs an Identity Assertion Authorization Grant per person",
+    tunnel: true,
   },
   {
     href: "/wag",
@@ -39,11 +40,10 @@ const MODES: {
     tunnel: true,
   },
   {
-    href: "/idjag",
-    who: "Your IdP grants an agent access for a person",
-    name: "ID-JAG",
-    hint: "Your IdP signs an Identity Assertion Authorization Grant per person",
-    tunnel: true,
+    href: "/jwks",
+    who: "You have your own IdP: Supabase, Auth0, any JWKS issuer",
+    name: "JWKS",
+    hint: "Your IdP's token, verified against its published JWKS",
   },
 ];
 
@@ -52,8 +52,8 @@ export default function Home() {
     <main>
       <h1>Introspection sample auth</h1>
       <p className="subtitle">
-        Five ways an application signs in to Introspection: pick the one that
-        matches who you are. See{" "}
+        Five ways an application signs in to Introspection, from the simplest to
+        run: pick the one that matches who you are. See{" "}
         <a
           href="https://docs.introspection.dev"
           target="_blank"
