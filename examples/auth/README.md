@@ -321,29 +321,26 @@ application's agent as the actor.
 
 Here the sample is the enterprise IdP (`/idjag`). `POST /api/idjag/token`:
 
-1. reads the Control Plane's MCP resource id from
-   `{CP}/.well-known/oauth-protected-resource` (or `IDJAG_RESOURCE`);
+1. reads the Control Plane's issuer from
+   `{CP}/.well-known/oauth-authorization-server`;
 2. signs an ID-JAG: `iss: ENTERPRISE_IDP_ISSUER`, `sub` from the request's
-   `user` (default `alice`), `aud` the resource id, `client_id: IDJAG_CLIENT_ID`,
-   5-minute `exp`, random `jti`, optional `scope` and `email`;
+   `user` (default `alice`), `aud` the Control Plane's issuer,
+   `client_id: IDJAG_CLIENT_ID`, 5-minute `exp`, random `jti`, optional `scope`
+   and `email`;
 3. posts it to `{CP}/v1/oauth/token` as
    `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` with `client_id`,
-   `project` and `resource`.
+   `client_secret` (`IDJAG_CLIENT_SECRET`) and `project`.
 
-The CP verifies it against `{ENTERPRISE_IDP_ISSUER}/.well-known/jwks.json`,
-served by `/api/enterprise/.well-known/jwks.json`, refuses a reused `jti`, caps
-the `scope` claim to the application's ceiling, and returns
-`{access_token, token_type, expires_in, scope, dp_url}`. The same person
-resolves to the same member every time (`{application_idp_id}:{sub}`). The page
-runs a task with the token like the other modes, so the partner MCP's
-identity assertion names the person.
-
-**The Control Plane must serve an MCP resource.** The grant is off until its
-operator sets `MCP_RESOURCE_ID`, the `aud` every ID-JAG must carry; until then
-`{CP}/.well-known/oauth-protected-resource` answers 404 and `/idjag` says so.
-For a local Control Plane, set it in `apps/controlplane-api/.env`: any URI
-naming the resource, such as `MCP_RESOURCE_ID=https://mcp.introspection.dev`
-as that app's `.env.example` shows.
+The CP authenticates the application, checks that the ID-JAG names it in
+`client_id` and the CP in `aud`, verifies it against
+`{ENTERPRISE_IDP_ISSUER}/.well-known/jwks.json`, served by
+`/api/enterprise/.well-known/jwks.json`, refuses a reused `jti`, caps the
+`scope` claim to the application's ceiling, and returns
+`{access_token, token_type, expires_in, scope, dp_url}`. An ID-JAG may also name
+`resource`, which must then be the project's Data Plane `/v1/mcp`. The same
+person resolves to the same member every time (`{application_idp_id}:{sub}`).
+The page runs a task with the token like the other modes; its prompt asks the
+agent which member it acts as.
 
 Register the IdP on a `jwks` application (`scripts/setup.sh` creates "Auth
 example enterprise IdP" and does this):
@@ -351,6 +348,8 @@ example enterprise IdP" and does this):
 ```bash
 introspection applications create --type jwks --name "Auth example enterprise IdP"
 # → client_id → IDJAG_CLIENT_ID (note the printed `id` for --app below)
+introspection applications secrets create --app <application id> --name auth-example
+# → secret → IDJAG_CLIENT_SECRET
 introspection applications idps create --app <application id> \
   --issuer http://localhost:3200/api/enterprise
 ```

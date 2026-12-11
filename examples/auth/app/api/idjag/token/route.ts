@@ -1,15 +1,15 @@
 /**
  * This app as an enterprise IdP: sign an ID-JAG for one of its people and
  * exchange it at the Control Plane (RFC 7523 jwt-bearer) for a project-scoped
- * Data Plane token for that person, a `customer` member. No client secret is
- * sent: trust rests on the IdP registered on the `jwks` application.
+ * Data Plane token for that person, a `customer` member. The application
+ * authenticates with its client secret, and the ID-JAG names it in `client_id`.
  */
 import type { OAuthToken } from "@introspection-sdk/introspection-node";
 import { NextResponse } from "next/server";
 
 import { dpUrlOrThrow, resolveRuntimeId } from "@/lib/broker";
 import { controlPlaneUrl, project, runtime } from "@/lib/config";
-import { introspectionResource, signIdJag } from "@/lib/idjag";
+import { controlPlaneIssuer, signIdJag } from "@/lib/idjag";
 import { GRANT_TYPE_JWT_BEARER } from "@/lib/wag";
 
 interface IdJagTokenRequest {
@@ -20,9 +20,13 @@ interface IdJagTokenRequest {
 
 export async function POST(request: Request) {
   const clientId = process.env.IDJAG_CLIENT_ID;
-  if (!clientId) {
+  const clientSecret = process.env.IDJAG_CLIENT_SECRET;
+  if (!clientId || !clientSecret) {
     return NextResponse.json(
-      { error: "Set IDJAG_CLIENT_ID to the jwks application's client_id" },
+      {
+        error:
+          "Set IDJAG_CLIENT_ID and IDJAG_CLIENT_SECRET to the jwks application's credentials (scripts/setup.sh)",
+      },
       { status: 500 },
     );
   }
@@ -34,19 +38,9 @@ export async function POST(request: Request) {
   }
 
   try {
-    const resource = await introspectionResource();
-    if (!resource) {
-      return NextResponse.json(
-        {
-          error:
-            "This Control Plane serves no MCP resource, so its ID-JAG grant is off: its operator must set MCP_RESOURCE_ID",
-        },
-        { status: 501 },
-      );
-    }
     const assertion = await signIdJag({
       sub: body.user?.trim() || "alice",
-      aud: resource,
+      aud: await controlPlaneIssuer(),
       clientId,
       scope: body.scope?.trim() || undefined,
       email: body.email?.trim() || undefined,
@@ -58,8 +52,8 @@ export async function POST(request: Request) {
         grant_type: GRANT_TYPE_JWT_BEARER,
         assertion,
         client_id: clientId,
+        client_secret: clientSecret,
         project: project(),
-        resource,
       }),
       cache: "no-store",
     });

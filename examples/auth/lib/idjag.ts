@@ -26,31 +26,29 @@ export async function enterpriseJwks(): Promise<{ keys: JWK[] }> {
 }
 
 /**
- * The resource an ID-JAG must name as its `aud`: the Control Plane's MCP
- * resource id, read from its RFC 9728 metadata unless IDJAG_RESOURCE pins it.
- * Null when the Control Plane serves none, which means its inbound ID-JAG
- * grant is switched off.
+ * The `aud` an ID-JAG must carry: the Control Plane's issuer as an
+ * authorization server, read from its RFC 8414 metadata.
  */
-export async function introspectionResource(): Promise<string | null> {
-  if (process.env.IDJAG_RESOURCE) return process.env.IDJAG_RESOURCE;
+export async function controlPlaneIssuer(): Promise<string> {
   const response = await fetch(
-    `${controlPlaneUrl()}/.well-known/oauth-protected-resource`,
+    `${controlPlaneUrl()}/.well-known/oauth-authorization-server`,
     { cache: "no-store" },
   );
-  if (response.status === 404) return null;
   if (!response.ok) {
     throw new Error(
-      `CP resource metadata returned ${response.status}: ${await response.text()}`,
+      `CP authorization server metadata returned ${response.status}: ${await response.text()}`,
     );
   }
-  const { resource } = (await response.json()) as { resource?: string };
-  return resource ?? null;
+  const { issuer } = (await response.json()) as { issuer?: string };
+  if (!issuer)
+    throw new Error("CP authorization server metadata has no issuer");
+  return issuer;
 }
 
 export interface IdJagClaims {
   /** The person, as this IdP knows them. */
   sub: string;
-  /** The Control Plane's MCP resource id. */
+  /** The Control Plane's issuer. */
   aud: string;
   /** The application the grant is for. */
   clientId: string;

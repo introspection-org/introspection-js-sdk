@@ -187,8 +187,13 @@ else
   introspection applications idps create --app "$IDJAG_ID" --issuer "$ENTERPRISE_ISSUER" \
     -o json >/dev/null
 fi
-if ! curl -fsS "$CP_URL/.well-known/oauth-protected-resource" >/dev/null 2>&1; then
-  say "warning: $CP_URL serves no MCP resource, so its ID-JAG grant is off and /idjag will say so; a local Control Plane enables it with MCP_RESOURCE_ID"
+# The ID-JAG grant authenticates the application with its client secret.
+IDJAG_SECRET="$(existing IDJAG_CLIENT_SECRET)"
+if [ "$(existing IDJAG_CLIENT_ID)" != "$IDJAG_CLIENT_ID" ] || [ -z "$IDJAG_SECRET" ]; then
+  say "minting a client secret for \"$IDJAG_NAME\""
+  IDJAG_SECRET="$(introspection applications secrets create --app "$IDJAG_ID" \
+    --name auth-example -o json | jq -r '.secret // empty')"
+  [ -n "$IDJAG_SECRET" ] || fail "the CLI returned no secret for application $IDJAG_ID"
 fi
 
 # The broker resolves both runtimes by slug. WAG_RUNTIME is the one whose
@@ -280,10 +285,12 @@ set_env WAG_CLIENT_ID "$WAG_CLIENT_ID"
 set_env WAG_PLATFORM_PRIVATE_JWK "'$WAG_JWK'"
 set_env ENTERPRISE_IDP_ISSUER "$ENTERPRISE_ISSUER"
 set_env IDJAG_CLIENT_ID "$IDJAG_CLIENT_ID"
+set_env IDJAG_CLIENT_SECRET "$IDJAG_SECRET"
+unset_env IDJAG_RESOURCE
 set_env ENTERPRISE_IDP_PRIVATE_JWK "'$IDJAG_JWK'"
 mv "$ENV_FILE.tmp" "$ENV_FILE"
 
-say "wrote $(pwd)/$ENV_FILE (the client secret is in it, not printed here)"
+say "wrote $(pwd)/$ENV_FILE (the client secrets are in it, not printed here)"
 
 if [ -z "$WAG_REGISTERED" ]; then
   cat >&2 <<EOF
