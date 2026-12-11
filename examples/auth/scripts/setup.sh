@@ -48,6 +48,11 @@
 #                          ../../../introspection-cloud) whose
 #                          generated/emulate/mcp-tls.{crt,key} (make
 #                          dev-local-mcp) `pnpm dev` serves /api/mcp with on :3443
+#   --supabase             also set up /jwks against your Supabase project, asking for
+#                          its URL and publishable key (`pnpm run setup:supabase`);
+#                          without it /jwks is skipped
+#   --supabase-url URL     your Supabase project's URL, https://<ref>.supabase.co
+#   --supabase-key KEY     its publishable key
 #   --force                update an existing .env.local
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -57,6 +62,10 @@ SA_NAME="Auth example service account"
 WAG_NAME="Auth example workload platform"
 IDJAG_NAME="Auth example enterprise IdP"
 SPA_NAME="Auth example SPA"
+SUPABASE_NAME="Auth example Supabase"
+SUPABASE=
+SUPABASE_URL=
+SUPABASE_KEY=
 ENV_FILE=.env.local
 PLATFORM_ISSUER=
 PROJECT=
@@ -82,6 +91,9 @@ while [ $# -gt 0 ]; do
     --wag-runtime) WAG_RUNTIME_ARG="${2:?--wag-runtime needs a slug}"; shift 2 ;;
     --project | -p) PROJECT="${2:?--project needs a slug or id}"; shift 2 ;;
     --url) export INTROSPECTION_API_BASE_URL="${2:?--url needs a URL}"; shift 2 ;;
+    --supabase) SUPABASE=1; shift ;;
+    --supabase-url) SUPABASE=1; SUPABASE_URL="${2:?--supabase-url needs a URL}"; shift 2 ;;
+    --supabase-key) SUPABASE=1; SUPABASE_KEY="${2:?--supabase-key needs a key}"; shift 2 ;;
     --force | -f) FORCE=1; shift ;;
     -h | --help) sed -n '2,/^set -euo/p' "$0" | sed '$d; s/^# \{0,1\}//'; exit 0 ;;
     *) fail "unknown option $1 (see --help)" ;;
@@ -232,6 +244,40 @@ else
 fi
 SPA_CLIENT_ID="$(jq -r '.client_id' <<<"$spa")"
 
+# /jwks federates your own Supabase project, so it is set up only on request.
+if [ -n "$SUPABASE" ]; then
+  current_url="$(existing NEXT_PUBLIC_SUPABASE_URL)"
+  current_key="$(existing NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)"
+  [[ "$current_url" == *"<ref>"* ]] && current_url=
+  SUPABASE_URL="${SUPABASE_URL:-$current_url}"
+  SUPABASE_KEY="${SUPABASE_KEY:-$current_key}"
+  if [ -z "$SUPABASE_URL" ] && [ -t 0 ]; then
+    read -r -p "Supabase project URL (https://<ref>.supabase.co, Enter to skip): " SUPABASE_URL
+  fi
+  if [ -n "$SUPABASE_URL" ] && [ -z "$SUPABASE_KEY" ] && [ -t 0 ]; then
+    read -r -p "Supabase publishable key: " SUPABASE_KEY
+  fi
+  SUPABASE_URL="${SUPABASE_URL%/}"
+fi
+if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_KEY" ]; then
+  SUPABASE_ISSUER="$SUPABASE_URL/auth/v1"
+  supabase_app="$(ensure_app "$SUPABASE_NAME" jwks jwks)"
+  SUPABASE_APP_ID="$(jq -r '.id' <<<"$supabase_app")"
+  FEDERATED_CLIENT_ID="$(jq -r '.client_id' <<<"$supabase_app")"
+  idps="$(introspection applications idps list --app "$SUPABASE_APP_ID" -o json)"
+  if jq -e --arg iss "$SUPABASE_ISSUER" \
+    'any((if type == "array" then . else .records end)[]; .issuer == $iss and .disabled_at == null)' \
+    <<<"$idps" >/dev/null; then
+    say "$SUPABASE_ISSUER is already registered for /jwks"
+  else
+    say "registering $SUPABASE_ISSUER for /jwks"
+    introspection applications idps create --app "$SUPABASE_APP_ID" --issuer "$SUPABASE_ISSUER" \
+      -o json >/dev/null
+  fi
+elif [ -n "$SUPABASE" ]; then
+  say "skipping /jwks: no Supabase URL and publishable key"
+fi
+
 # The broker resolves both runtimes by slug. WAG_RUNTIME is the one whose
 # `partner` binding is the workload-grant connector; INTROSPECTION_RUNTIME serves every
 # other mode. A managed runtime such as the Operator runs only in development
@@ -335,6 +381,14 @@ set_env ENTERPRISE_IDP_ISSUER "$ENTERPRISE_ISSUER"
 set_env IDJAG_CLIENT_ID "$IDJAG_CLIENT_ID"
 set_env IDJAG_CLIENT_SECRET "$IDJAG_SECRET"
 set_env NEXT_PUBLIC_INTROSPECTION_SPA_CLIENT_ID "$SPA_CLIENT_ID"
+if [ -n "${FEDERATED_CLIENT_ID:-}" ]; then
+  set_env NEXT_PUBLIC_APPLICATION_TYPE jwks
+  set_env FEDERATED_CLIENT_ID "$FEDERATED_CLIENT_ID"
+  set_env NEXT_PUBLIC_IDP_PROVIDER supabase
+  set_env NEXT_PUBLIC_IDP_ISSUER "$SUPABASE_ISSUER"
+  set_env NEXT_PUBLIC_SUPABASE_URL "$SUPABASE_URL"
+  set_env NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY "$SUPABASE_KEY"
+fi
 unset_env IDJAG_RESOURCE
 set_env ENTERPRISE_IDP_PRIVATE_JWK "'$IDJAG_JWK'"
 mv "$ENV_FILE.tmp" "$ENV_FILE"
@@ -354,6 +408,5 @@ fi
 cat >&2 <<EOF
 
 Next: pnpm dev (restart it if it is running), then open http://localhost:3200/service-account, /spa, /wag or /idjag.
-The /jwks (federated Supabase sign-in) and MCP/RLS modes need your own
-IdP and are left as .env.example has them: see README.md.
+/jwks signs in with your own Supabase project: \`pnpm run setup:supabase\` sets it up.
 EOF

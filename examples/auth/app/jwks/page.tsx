@@ -55,7 +55,7 @@ export default function DirectPage() {
     try {
       if (!supabase) {
         throw new Error(
-          "Set NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (and optionally NEXT_PUBLIC_SUPABASE_URL) for the direct sign-in",
+          "/jwks needs your Supabase project: run pnpm run setup:supabase, then restart pnpm dev",
         );
       }
       append(

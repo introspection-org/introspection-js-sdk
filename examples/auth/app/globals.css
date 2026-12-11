@@ -236,3 +236,7 @@ a {
 .field-help .badge {
   margin-left: 0;
 }
+.badge-supabase {
+  border-color: #3ecf8e;
+  color: #3ecf8e;
+}

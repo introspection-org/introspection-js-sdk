@@ -40,9 +40,7 @@ on public HTTPS: `pnpm tunnel`, as above, or a deployment.
 rerun setup with `--force` after a restart, since the issuers are registered by
 URL; a `TUNNEL_DOMAIN` host, on a domain in your own Cloudflare account, does not.
 
-The `/jwks` (federated Supabase sign-in) and MCP/RLS modes need your
-own IdP, so the script leaves their variables as `.env.example` has them: set
-them up with the manual steps below.
+`/jwks` signs in with your own Supabase project, with asymmetric JWT signing keys: `pnpm run setup:supabase` asks for its URL and publishable key, creates the "Auth example Supabase" `jwks` application with `{url}/auth/v1` as its issuer and writes `.env.local`. Without it, setup skips `/jwks`. The MCP/RLS demos still need the manual steps below.
 
 ## Application types
 

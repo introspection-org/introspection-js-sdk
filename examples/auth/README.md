@@ -48,13 +48,13 @@ commands; the host is then `dev-<you>-auth.<domain>`.
 Each page signs in its way, runs a task and streams it, ending with
 `✓ conversation logged`; use the page's default prompt.
 
-| Mode               | For                                            | Needs                                                             | You should see                                                         |
-| ------------------ | ---------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `/service-account` | servers and CI, with no end users              | nothing                                                           | the agent's answer, as the application's agent                         |
-| `/spa`             | sign-in on Introspection's hosted login        | nothing                                                           | the agent's answer, as the signed-in member                            |
-| `/idjag`           | your IdP granting an agent access for a person | the tunnel                                                        | the agent names a `customer` member for `alice`                        |
-| `/wag`             | agents your platform runs and vouches for      | the tunnel and [the WAG runtime](docs/wag.md#the-wag-runtime)     | `set_value` / `get_value` via `sub_type=workload, type=workload_grant` |
-| `/jwks`            | your own IdP: Supabase, Auth0, any JWKS issuer | your Supabase project: [manual setup](docs/setup.md#manual-setup) | the agent's answer, as a `customer` member                             |
+| Mode               | For                                            | Needs                                                         | You should see                                                         |
+| ------------------ | ---------------------------------------------- | ------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `/service-account` | servers and CI, with no end users              | nothing                                                       | the agent's answer, as the application's agent                         |
+| `/spa`             | sign-in on Introspection's hosted login        | nothing                                                       | the agent's answer, as the signed-in member                            |
+| `/idjag`           | your IdP granting an agent access for a person | the tunnel                                                    | the agent names a `customer` member for `alice`                        |
+| `/wag`             | agents your platform runs and vouches for      | the tunnel and [the WAG runtime](docs/wag.md#the-wag-runtime) | `set_value` / `get_value` via `sub_type=workload, type=workload_grant` |
+| `/jwks`            | your own IdP: Supabase, Auth0, any JWKS issuer | your Supabase project: `pnpm run setup:supabase`              | the agent's answer, as a `customer` member                             |
 
 The app also serves a partner MCP server, `/api/mcp`, which the agent calls and
 which authenticates each call by the identity the platform asserts.

@@ -8,10 +8,8 @@ import Link from "next/link";
 type Need = "tunnel" | "supabase";
 
 const NEEDS: Record<Need, string> = {
-  tunnel:
-    "The platform calls this app, so against a hosted stack run pnpm tunnel first.",
-  supabase:
-    "Signs in with your own Supabase project: set its URL and publishable key in .env.local (docs/setup.md).",
+  tunnel: "The platform calls this app: run pnpm tunnel first.",
+  supabase: "Your own Supabase project: run pnpm run setup:supabase.",
 };
 
 const MODES: {
@@ -87,7 +85,11 @@ export default function Home() {
               <span className="mode-name">
                 {m.name}
                 {m.needs?.map((need) => (
-                  <span key={need} className="badge" title={NEEDS[need]}>
+                  <span
+                    key={need}
+                    className={`badge badge-${need}`}
+                    title={NEEDS[need]}
+                  >
                     {need}
                   </span>
                 ))}
@@ -99,7 +101,7 @@ export default function Home() {
         </div>
         {(Object.keys(NEEDS) as Need[]).map((need) => (
           <p key={need} className="field-help">
-            <span className="badge">{need}</span> {NEEDS[need]}
+            <span className={`badge badge-${need}`}>{need}</span> {NEEDS[need]}
           </p>
         ))}
       </div>
