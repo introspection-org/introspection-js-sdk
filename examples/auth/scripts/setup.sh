@@ -16,15 +16,19 @@
 # place, keeping its other values, its client secret when the service account
 # is unchanged, and its signing key.
 #
+# The Control Plane is the one `introspection login` chose (production unless it
+# was given --url). A hosted Control Plane fetches this app's keys and a sandbox
+# calls its MCP server, so the app must be on public HTTPS (deployed, or
+# `cloudflared tunnel --url http://localhost:3200`) and --platform-issuer names it.
+# A login to a local stack (`introspection login --url http://localhost:8000`)
+# needs no public host.
+#
 # Options:
-#   --platform-issuer URL  WAG_PLATFORM_ISSUER (default
-#                          http://localhost:3200/api/workload, which only a
-#                          local Control Plane reaches: against the hosted
-#                          platform, this app's public HTTPS host; use
-#                          http://host.docker.internal:3200/api/workload when
-#                          the Control Plane runs in Docker). WAG_AS_ISSUER
-#                          and ENTERPRISE_IDP_ISSUER take the same host, at
-#                          /api/wag and /api/enterprise
+#   --platform-issuer URL  WAG_PLATFORM_ISSUER, https://<this app's public
+#                          host>/api/workload; required against a hosted Control
+#                          Plane (a local one defaults to http://localhost:3200).
+#                          WAG_AS_ISSUER and ENTERPRISE_IDP_ISSUER take the same
+#                          host, at /api/wag and /api/enterprise
 #   --project SLUG_OR_ID   the project (default: the one from `introspection login`)
 #   --runtime SLUG         INTROSPECTION_RUNTIME, the runtime every mode but /workload runs
 #                          (default: the current value, else coding-agent, else the
@@ -35,15 +39,12 @@
 #                          has it; unset, /workload runs INTROSPECTION_RUNTIME)
 #   --url URL              the Control Plane (default: the one from login, or
 #                          INTROSPECTION_API_BASE_URL)
-#   --mcp-url URL          MCP_SERVER_URL, the partner MCP a runtime binds (default,
-#                          against a hosted Control Plane: the issuer host's
-#                          /api/mcp, which must be public HTTPS, such as a tunnel)
-#   --cloud-dir DIR        an introspection-cloud checkout (default
-#                          ../../../introspection-cloud): when it holds
+#   --mcp-url URL          MCP_SERVER_URL, the partner MCP a runtime binds
+#                          (default: the issuer host's /api/mcp)
+#   --cloud-dir DIR        with a local stack, the introspection-cloud checkout (default
+#                          ../../../introspection-cloud) whose
 #                          generated/emulate/mcp-tls.{crt,key} (make
-#                          dev-local-mcp) and the Control Plane is local, `pnpm dev`
-#                          serves /api/mcp over TLS on :3443 with them and
-#                          MCP_SERVER_URL names it
+#                          dev-local-mcp) `pnpm dev` serves /api/mcp with on :3443
 #   --force                update an existing .env.local
 set -euo pipefail
 
@@ -51,7 +52,7 @@ SA_NAME="Auth example service account"
 WAG_NAME="Auth example workload platform"
 IDJAG_NAME="Auth example enterprise IdP"
 ENV_FILE=.env.local
-PLATFORM_ISSUER=http://localhost:3200/api/workload
+PLATFORM_ISSUER=
 PROJECT=
 FORCE=
 CLOUD_DIR=../../../introspection-cloud
@@ -103,21 +104,21 @@ whoami="$(introspection whoami -o json 2>/dev/null || true)"
 
 CP_URL="${INTROSPECTION_API_BASE_URL:-$(jq -r '.cp_url' <<<"$whoami")}"
 CP_URL="${CP_URL%/}"
-# A hosted Control Plane fetches this app's keys from its issuers and a hosted
-# sandbox calls its MCP server, so both need this app on public HTTPS.
 case "$CP_URL" in
-  http://localhost* | http://127.0.0.1* | http://host.docker.internal*) LOCAL_CP=1 ;;
-  *) LOCAL_CP= ;;
+  http://localhost* | http://127.0.0.1*) LOCAL=1 ;;
+  *) LOCAL= ;;
 esac
-if [ -z "$LOCAL_CP" ] && [[ "$PLATFORM_ISSUER" != https://* ]]; then
-  fail "$CP_URL cannot reach $PLATFORM_ISSUER: serve this app on public HTTPS (deploy it, or run \`cloudflared tunnel --url http://localhost:3200\`) and pass --platform-issuer https://<that host>/api/workload"
+if [ -n "$LOCAL" ]; then
+  PLATFORM_ISSUER="${PLATFORM_ISSUER:-http://localhost:3200/api/workload}"
+elif [[ "$PLATFORM_ISSUER" != https://* ]]; then
+  fail "$CP_URL fetches this app's keys, so serve it on public HTTPS (deploy it, or run \`cloudflared tunnel --url http://localhost:3200\`) and pass --platform-issuer https://<that host>/api/workload"
 fi
 PROJECT="${PROJECT:-$(jq -r '.project_id // empty' <<<"$whoami")}"
 [ -n "$PROJECT" ] || fail "the login selected no project: pass --project <slug-or-id>"
 
+DP_URL=
 case "$CP_URL" in
   http://localhost:8000 | http://127.0.0.1:8000) DP_URL="${CP_URL%:8000}:8002" ;;
-  *) DP_URL= ;;
 esac
 say "Control Plane $CP_URL, project $PROJECT"
 
@@ -287,7 +288,7 @@ if [ -n "$MCP_URL" ]; then
   unset_env MCP_TLS_CERT
   unset_env MCP_TLS_KEY
   set_env MCP_SERVER_URL "$MCP_URL"
-elif [ -z "$LOCAL_CP" ]; then
+elif [ -z "$LOCAL" ]; then
   unset_env MCP_TLS_CERT
   unset_env MCP_TLS_KEY
   set_env MCP_SERVER_URL "${PLATFORM_ISSUER%/api/workload}/api/mcp"

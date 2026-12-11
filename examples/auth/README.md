@@ -70,9 +70,9 @@ https://docs.introspection.dev/platform/applications.
 
 ## Set up with the CLI
 
-`scripts/setup.sh` creates the applications the service-account and
-`/workload` modes need on whichever stack `introspection login` chose (a local
-`http://localhost:8000` or the hosted platform), then writes `.env.local`. It
+`scripts/setup.sh` creates the applications the service-account, `/idjag` and
+`/workload` modes need on the Control Plane `introspection login` chose
+(production by default, or a local stack), then writes `.env.local`. It
 needs the CLI, `jq` and Node:
 
 ```bash
@@ -80,9 +80,12 @@ npm install -g @introspection-ai/cli
 introspection login                 # as an org owner; selects your project
 
 cd examples/auth
-pnpm run setup:apps                 # or: scripts/setup.sh
 pnpm dev                            # → http://localhost:3200
+cloudflared tunnel --url http://localhost:3200   # → https://<name>.trycloudflare.com
+scripts/setup.sh --platform-issuer https://<name>.trycloudflare.com/api/workload
 ```
+
+Restart `pnpm dev` after setup so it reads `.env.local`.
 
 It reads the Control Plane URL and project from `introspection whoami`, then:
 
@@ -108,28 +111,25 @@ It reads the Control Plane URL and project from `introspection whoami`, then:
 The secret goes into `.env.local` (mode `600`) and is never printed. A rerun
 reuses the applications by name; it leaves an existing `.env.local` alone
 unless you pass `--force`, which updates it in place and keeps its secret and
-signing key. `--platform-issuer URL` changes `WAG_PLATFORM_ISSUER` (and
-`WAG_AS_ISSUER` on the same host): for a Control Plane in Docker, pass
-`http://host.docker.internal:3200/api/workload`. `--project` and `--url`
-override what the login chose; `--help` lists the options.
-
-### Against the hosted platform
+signing key. `--project` and `--url` override what the login chose; `--help`
+lists the options.
 
 The Control Plane fetches this app's signing keys from its issuers
 (`/api/workload`, `/api/enterprise`) and calls its WAG token endpoint
-(`/api/wag`), and a sandbox calls its MCP server (`/api/mcp`). Against the
-hosted platform, all of them must be on public HTTPS, so deploy the app or
-tunnel to `pnpm dev`, and pass that host to setup:
+(`/api/wag`), and a sandbox calls its MCP server (`/api/mcp`), so the app must be
+on public HTTPS: a tunnel to `pnpm dev`, as above, or a deployment.
+`--platform-issuer` names that host, and `MCP_SERVER_URL` becomes its `/api/mcp`
+(`--mcp-url` overrides it). A quick tunnel's host changes on every start: rerun
+setup with `--force` after a restart, since the issuers are registered by URL.
 
-```bash
-cloudflared tunnel --url http://localhost:3200   # prints https://<name>.trycloudflare.com
-scripts/setup.sh --platform-issuer https://<name>.trycloudflare.com/api/workload
-```
+### Against a local stack
 
-The script refuses a `localhost` issuer against a hosted Control Plane, and sets
-`MCP_SERVER_URL` to that host's `/api/mcp` (`--mcp-url` overrides it). A quick
-tunnel's host changes on every start: rerun setup with `--force` after a restart,
-since the issuers are registered by URL.
+Log the CLI in to introspection-cloud's `make dev` stack with
+`introspection login --url http://localhost:8000` and setup needs no
+`--platform-issuer`: the issuers stay on `http://localhost:3200`, the Data Plane
+is `:8002`, and `pnpm dev` serves `/api/mcp` over TLS on
+`https://host.docker.internal:3443` with the stack's certificate, which
+`make dev-local-mcp` has the egress trust. No tunnel is needed.
 
 The `/spa`, `/jwks` (federated Supabase sign-in) and MCP/RLS modes need your
 own IdP, so the script leaves their variables as `.env.example` has them: set
