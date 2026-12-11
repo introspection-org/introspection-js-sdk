@@ -46,9 +46,9 @@
   "devDependencies": {
     "@earendil-works/pi-agent-core": ">=1.5.2",
     "@opentelemetry/api-logs": "^0.223.0",
-    "@opentelemetry/context-async-hooks": "^3.1.1",
+    "@opentelemetry/context-async-hooks": "^3.1.2",
     "@opentelemetry/core": "^3.1.1",
-    "@opentelemetry/exporter-logs-otlp-proto": "^0.301.2",
+    "@opentelemetry/exporter-logs-otlp-proto": "^0.302.0",
     "@opentelemetry/exporter-trace-otlp-proto": "^0.301.2",
     "@opentelemetry/resources": "^3.1.1",
     "@opentelemetry/sdk-logs": "^3.1.1",
