@@ -56,10 +56,21 @@ Each page signs in its way, runs a task and streams it, ending with
 | `/jwks`            | your own IdP: Supabase, Auth0, any JWKS issuer | your IdP: [manual setup](docs/setup.md#manual-setup)             | the agent's answer, as a `customer` member                             |
 | `/spa`             | sign-in on Introspection's hosted login        | an `spa` application: [manual setup](docs/setup.md#manual-setup) | the agent's answer, as the signed-in member                            |
 
-How [ID-JAG](docs/id-jag.md) and [WAG](docs/wag.md) work, in both directions,
-is in `docs/`. The app also serves a partner MCP server, `/api/mcp`, which the
-agent calls and which authenticates each call by the identity the platform
-asserts.
+The app also serves a partner MCP server, `/api/mcp`, which the agent calls and
+which authenticates each call by the identity the platform asserts.
+
+## Workload Authorization Grant
+
+`/wag` plays both sides of a WAG: as a workload platform it vouches for its
+agent and gets a token for it, and as the partner it accepts the platform
+runtime's own WAG at `/api/wag` before serving `/api/mcp`. See
+[docs/wag.md](docs/wag.md).
+
+## Identity Assertion JWT Authorization Grant (ID-JAG)
+
+`/idjag` plays an enterprise IdP: it signs an ID-JAG for a person, and the
+Control Plane mints a token for them as a `customer` member, with the
+application's agent as the actor. See [docs/id-jag.md](docs/id-jag.md).
 
 ## Against a local stack
 
