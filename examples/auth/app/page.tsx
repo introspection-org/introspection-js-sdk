@@ -5,13 +5,22 @@ import Link from "next/link";
  * "Choosing a mode" guide at https://docs.introspection.dev: who you are →
  * which mode. Each row links to a page that runs that flow end-to-end.
  */
+type Need = "tunnel" | "supabase";
+
+const NEEDS: Record<Need, string> = {
+  tunnel:
+    "The platform calls this app, so against a hosted stack run pnpm tunnel first.",
+  supabase:
+    "Signs in with your own Supabase project: set its URL and publishable key in .env.local (docs/setup.md).",
+};
+
 const MODES: {
   href: string;
   who: string;
   name: string;
   hint: string;
-  /** The platform calls this app, so a hosted stack needs `pnpm tunnel`. */
-  tunnel?: boolean;
+  /** What the mode needs beyond `pnpm dev`, shown as badges. */
+  needs?: Need[];
 }[] = [
   {
     href: "/service-account",
@@ -30,17 +39,18 @@ const MODES: {
     who: "Your IdP grants an agent access for a person",
     name: "ID-JAG",
     hint: "Your IdP signs an Identity Assertion Authorization Grant per person",
-    tunnel: true,
+    needs: ["tunnel"],
   },
   {
     href: "/wag",
     who: "You run agents and vouch for them",
     name: "WAG",
     hint: "Your platform signs a Workload Authorization Grant per agent",
-    tunnel: true,
+    needs: ["tunnel"],
   },
   {
     href: "/jwks",
+    needs: ["supabase"],
     who: "You have your own IdP: Supabase, Auth0, any JWKS issuer",
     name: "JWKS",
     hint: "Your IdP's token, verified against its published JWKS",
@@ -76,24 +86,22 @@ export default function Home() {
             >
               <span className="mode-name">
                 {m.name}
-                {m.tunnel && (
-                  <span
-                    className="badge"
-                    title="The platform calls this app, so against a hosted stack run pnpm tunnel first"
-                  >
-                    tunnel
+                {m.needs?.map((need) => (
+                  <span key={need} className="badge" title={NEEDS[need]}>
+                    {need}
                   </span>
-                )}
+                ))}
               </span>
               <span className="mode-hint">{m.who}</span>
               <span className="mode-hint">{m.hint}</span>
             </Link>
           ))}
         </div>
-        <p className="field-help">
-          <span className="badge">tunnel</span> The platform calls this app, so
-          against a hosted stack run <code>pnpm tunnel</code> first.
-        </p>
+        {(Object.keys(NEEDS) as Need[]).map((need) => (
+          <p key={need} className="field-help">
+            <span className="badge">{need}</span> {NEEDS[need]}
+          </p>
+        ))}
       </div>
     </main>
   );
