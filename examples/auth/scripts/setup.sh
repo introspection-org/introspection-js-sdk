@@ -34,7 +34,8 @@
 #                          host, at /api/wag and /api/enterprise
 #   --project SLUG_OR_ID   the project (default: the one from `introspection login`)
 #   --runtime SLUG         INTROSPECTION_RUNTIME, the runtime every mode but /wag runs
-#                          (default: the current value, else coding-agent, else the
+#                          (default: the current value, else partner-agent, else
+#                          coding-agent, else the
 #                          project's only runtime that is not WAG_RUNTIME)
 #   --wag-runtime SLUG     WAG_RUNTIME, the runtime /wag runs: its `partner`
 #                          MCP binding uses the workload_grant connector (default:
@@ -318,17 +319,17 @@ fi
 RUNTIME="${RUNTIME_ARG:-$(existing INTROSPECTION_RUNTIME)}"
 if [ -z "$RUNTIME_ARG" ] && { [ -z "$RUNTIME" ] || [ "$RUNTIME" = "$WAG_RUNTIME" ] || ! has_runtime "$RUNTIME"; }; then
   others="$(grep -vxF -- "${WAG_RUNTIME:-}" <<<"$runtimes" || true)"
-  if has_runtime coding-agent && [ "$WAG_RUNTIME" != coding-agent ]; then
+  if has_runtime partner-agent && [ "$WAG_RUNTIME" != partner-agent ]; then
+    RUNTIME=partner-agent
+  elif has_runtime coding-agent && [ "$WAG_RUNTIME" != coding-agent ]; then
     RUNTIME=coding-agent
   elif [ "$(grep -c . <<<"$others")" = 1 ]; then
     RUNTIME="$others"
-  elif [ -z "$others" ] && [ -n "$WAG_RUNTIME" ] && has_runtime "$WAG_RUNTIME"; then
-    RUNTIME="$WAG_RUNTIME"
   elif [ -n "$RUNTIME" ] && [ "$RUNTIME" != "$WAG_RUNTIME" ]; then
     :
   else
     say "warning: pick INTROSPECTION_RUNTIME with --runtime, one of: $(tr '\n' ' ' <<<"$others")"
-    RUNTIME="${RUNTIME:-coding-agent}"
+    RUNTIME="${RUNTIME:-partner-agent}"
   fi
 fi
 [ -z "$RUNTIME_ARG" ] && ! has_runtime "$RUNTIME" &&

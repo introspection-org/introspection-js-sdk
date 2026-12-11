@@ -22,8 +22,10 @@ It reads the Control Plane URL and project from `introspection whoami`, then:
   and, for a local Control Plane on `:8000`, `INTROSPECTION_DP_URL` (`:8002`);
 - picks two runtimes: `WAG_RUNTIME`, the one `/wag` runs, whose `partner`
   MCP binding uses the `workload_grant` connector (`wag-partner-agent` if the
-  project has it), and `INTROSPECTION_RUNTIME` for every other mode, never the
-  WAG runtime. `--runtime` and `--wag-runtime` choose them instead.
+  project has it), and `INTROSPECTION_RUNTIME` for every other mode
+  (`partner-agent` if the project has it). It is never the WAG runtime, nor a
+  managed runtime such as the Operator, which runs only in development
+  sessions. `--runtime` and `--wag-runtime` choose them instead.
 
 The secret goes into `.env.local` (mode `600`) and is never printed. A rerun
 reuses the applications by name; it leaves an existing `.env.local` alone
@@ -41,6 +43,21 @@ rerun setup with `--force` after a restart, since the issuers are registered by
 URL; a `TUNNEL_DOMAIN` host, on a domain in your own Cloudflare account, does not.
 
 `/jwks` signs in with your own Supabase project, with asymmetric JWT signing keys: `pnpm run setup:supabase` asks for its URL and publishable key, creates the "Auth example Supabase" `jwks` application with `{url}/auth/v1` as its issuer and writes `.env.local`. Without it, setup skips `/jwks`. The MCP/RLS demos still need the manual steps below.
+
+## The runtime every mode but /wag runs
+
+A project needs a runtime for the other modes that is neither the WAG runtime
+nor the Operator: `partner-agent` is the [WAG runtime](wag.md#the-wag-runtime)'s
+recipe without its `auth-example-wag` connector, so its `partner` MCP server is
+whatever endpoint the project binds to `partner`, not the workload grant. In a
+copy of that recipe, set `name: partner-agent` in its `.introspection/` manifest
+and remove the `connectors` list, then:
+
+```bash
+introspection repositories add partner-agent --provider introspection
+introspection runtimes create --yes
+pnpm setup:apps --force          # picks partner-agent
+```
 
 ## Application types
 
