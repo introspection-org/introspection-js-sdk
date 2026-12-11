@@ -13,33 +13,33 @@ const MODES: {
 }[] = [
   {
     href: "/jwks",
-    who: "You have your own IdP / auth (Supabase, Auth0, any JWKS issuer)",
+    who: "You have your own IdP: Supabase, Auth0, any JWKS issuer",
     name: "JWKS",
-    hint: "jwks application — bring your own IdP, nothing to configure at your IdP",
+    hint: "Your IdP's token, verified against its published JWKS",
   },
   {
     href: "/spa",
-    who: "Introspection-hosted login (optionally brokering your own IdP)",
+    who: "People sign in on Introspection's hosted login",
     name: "SPA",
-    hint: "spa application — authorization_code + PKCE; brokered through a customers org if configured, else Introspection's hosted login",
+    hint: "Authorization code + PKCE, optionally brokering your IdP",
   },
   {
     href: "/service-account",
-    who: "You have no end users (server / CI)",
+    who: "No end users: a server or CI job",
     name: "Service account",
-    hint: "client_credentials with a server-side secret — machine token, no identity",
+    hint: "Client credentials with a server-side secret",
   },
   {
     href: "/wag",
-    who: "You run your own agents and vouch for them (a workload platform)",
+    who: "You run agents and vouch for them",
     name: "WAG",
-    hint: "typed application + WAG registration — your platform signs a Workload Authorization Grant per agent",
+    hint: "Your platform signs a Workload Authorization Grant per agent",
   },
   {
     href: "/idjag",
-    who: "Your enterprise IdP grants an agent access on behalf of a person",
+    who: "Your IdP grants an agent access for a person",
     name: "ID-JAG",
-    hint: "jwks application + your IdP registered — the IdP signs an Identity Assertion JWT Authorization Grant per person",
+    hint: "Your IdP signs an Identity Assertion Authorization Grant per person",
   },
 ];
 
@@ -48,10 +48,8 @@ export default function Home() {
     <main>
       <h1>Introspection sample auth</h1>
       <p className="subtitle">
-        Five ways an application signs into Introspection — pick the row that
-        matches who you are. Every mode converges on the same tail: an
-        Introspection token, the <code>intro_dp_session</code> cookie, and a
-        Data Plane session. See{" "}
+        Five ways an application signs in to Introspection: pick the one that
+        matches who you are. See{" "}
         <a
           href="https://docs.introspection.dev"
           target="_blank"
@@ -79,15 +77,8 @@ export default function Home() {
           ))}
         </div>
         <p className="field-help">
-          The <code>jwks</code> application type is the simplest way to bring
-          your own IdP — the partner IdP&apos;s own JWT is verified against its
-          published JWKS; the IdP never knows Introspection exists.
-        </p>
-        <p className="field-help">
-          A mobile or desktop app with its own sign-in screens uses a{" "}
-          <code>native</code> application instead: email codes, exchanged in the
-          app with <code>AuthClient</code> (see{" "}
-          <code>examples/api/native-email-code.ts</code>).
+          A mobile or desktop app uses a <code>native</code> application
+          instead: see <code>examples/api/native-email-code.ts</code>.
         </p>
       </div>
     </main>
