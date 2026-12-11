@@ -67,9 +67,5 @@ done
 
 printf '%s\n' "$HOST" >"$TUNNEL_HOST_FILE"
 say "https://$HOST serves this app"
-if [ "$(sed -n 's/^WAG_PLATFORM_ISSUER=//p' .env.local 2>/dev/null | tail -n 1)" = "https://$HOST/api/workload" ]; then
-  say "setup already registers this host: run pnpm dev"
-else
-  say "now run scripts/setup.sh --force, which registers this host, then pnpm dev"
-fi
+say "now run pnpm dev, which sets up against this host when it needs to"
 wait

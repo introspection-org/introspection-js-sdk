@@ -40,7 +40,6 @@ introspection login                          # selects your project
 
 cd examples/auth
 pnpm tunnel         # terminal 1 → https://<name>.trycloudflare.com
-scripts/setup.sh    # terminal 2: creates the applications, writes .env.local
 pnpm dev            # terminal 2 → http://localhost:3200
 ```
 
@@ -48,17 +47,17 @@ The platform reaches this app, not just your browser: the Control Plane fetches
 its signing keys and a sandbox calls its MCP server, so `pnpm tunnel` puts it on
 public HTTPS through a Cloudflare quick tunnel, which needs no account. Setup
 registers that host, which changes each time the tunnel starts: after a tunnel
-restart, rerun `scripts/setup.sh --force` and restart `pnpm dev`, which reads
-`.env.local` only at startup. For a host that stays the same, set
+restart, restart `pnpm dev` too. For a host that stays the same, set
 `TUNNEL_DOMAIN` to a domain in your own Cloudflare account (`cloudflared tunnel
 login` once) for both commands; the host is then `dev-<you>-auth.<domain>`.
 
 While the tunnel runs, anyone with its host can call this app's token routes:
 stop it when you finish. Open the pages on `http://localhost:3200`.
 
-Setup creates the applications, registers this app's issuers and writes
-`.env.local`; a rerun reuses them by name (`--force` updates `.env.local` in
-place). Against a local introspection-cloud stack, see
+`pnpm dev` runs `scripts/setup.sh` first whenever `.env.local` is missing or
+registers another host than the running tunnel. Setup creates the applications,
+registers this app's issuers and writes `.env.local`; a rerun reuses them by
+name. Run it yourself for its options (`scripts/setup.sh --help`). Against a local introspection-cloud stack, see
 [Against a local stack](#against-a-local-stack).
 
 ## Try each mode
