@@ -40,7 +40,7 @@ on public HTTPS: `pnpm tunnel`, as above, or a deployment.
 rerun setup with `--force` after a restart, since the issuers are registered by
 URL; a `TUNNEL_DOMAIN` host, on a domain in your own Cloudflare account, does not.
 
-The `/spa`, `/jwks` (federated Supabase sign-in) and MCP/RLS modes need your
+The `/jwks` (federated Supabase sign-in) and MCP/RLS modes need your
 own IdP, so the script leaves their variables as `.env.example` has them: set
 them up with the manual steps below.
 

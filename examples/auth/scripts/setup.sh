@@ -8,6 +8,7 @@
 #      with this app registered as its workload platform
 #   3. a jwks application for the ID-JAG mode (/idjag), with this app
 #      registered as its enterprise identity provider
+#   3a. a spa application for /spa, redirecting to http://localhost:3200/callback
 #   4. stable WAG_PLATFORM_PRIVATE_JWK and ENTERPRISE_IDP_PRIVATE_JWK, so a
 #      restart keeps the keys the Control Plane has cached
 #
@@ -55,6 +56,7 @@ cd "$(dirname "$0")/.."
 SA_NAME="Auth example service account"
 WAG_NAME="Auth example workload platform"
 IDJAG_NAME="Auth example enterprise IdP"
+SPA_NAME="Auth example SPA"
 ENV_FILE=.env.local
 PLATFORM_ISSUER=
 PROJECT=
@@ -219,11 +221,23 @@ if [ "$(existing IDJAG_CLIENT_ID)" != "$IDJAG_CLIENT_ID" ] || [ -z "$IDJAG_SECRE
   [ -n "$IDJAG_SECRET" ] || fail "the CLI returned no secret for application $IDJAG_ID"
 fi
 
+# /spa signs people in on Introspection's hosted login and comes back here.
+spa="$(find_app "$SPA_NAME" spa)"
+if [ -n "$spa" ]; then
+  say "reusing spa application \"$SPA_NAME\""
+else
+  say "creating spa application \"$SPA_NAME\""
+  spa="$(introspection applications create --type spa --name "$SPA_NAME" --project "$PROJECT" \
+    --redirect-uri http://localhost:3200/callback --allowed-origin http://localhost:3200 -o json)"
+fi
+SPA_CLIENT_ID="$(jq -r '.client_id' <<<"$spa")"
+
 # The broker resolves both runtimes by slug. WAG_RUNTIME is the one whose
 # `partner` binding is the workload-grant connector; INTROSPECTION_RUNTIME serves every
-# other mode, so it is never the WAG runtime.
+# other mode. A managed runtime such as the Operator runs only in development
+# sessions, so neither is ever one.
 runtimes="$(introspection runtimes list --project "$PROJECT" -o json |
-  jq -r '(if type == "array" then . else .records end)[].slug' | sort -u)"
+  jq -r '(if type == "array" then . else .records end)[] | select(.runtime_group_type != "managed") | .slug' | sort -u)"
 has_runtime() { grep -qxF -- "$1" <<<"$runtimes"; }
 
 WAG_RUNTIME="${WAG_RUNTIME_ARG:-$(existing WAG_RUNTIME)}"
@@ -241,6 +255,8 @@ if [ -z "$RUNTIME_ARG" ] && { [ -z "$RUNTIME" ] || [ "$RUNTIME" = "$WAG_RUNTIME"
     RUNTIME=coding-agent
   elif [ "$(grep -c . <<<"$others")" = 1 ]; then
     RUNTIME="$others"
+  elif [ -z "$others" ] && [ -n "$WAG_RUNTIME" ] && has_runtime "$WAG_RUNTIME"; then
+    RUNTIME="$WAG_RUNTIME"
   elif [ -n "$RUNTIME" ] && [ "$RUNTIME" != "$WAG_RUNTIME" ]; then
     :
   else
@@ -318,6 +334,7 @@ set_env WAG_PLATFORM_PRIVATE_JWK "'$WAG_JWK'"
 set_env ENTERPRISE_IDP_ISSUER "$ENTERPRISE_ISSUER"
 set_env IDJAG_CLIENT_ID "$IDJAG_CLIENT_ID"
 set_env IDJAG_CLIENT_SECRET "$IDJAG_SECRET"
+set_env NEXT_PUBLIC_INTROSPECTION_SPA_CLIENT_ID "$SPA_CLIENT_ID"
 unset_env IDJAG_RESOURCE
 set_env ENTERPRISE_IDP_PRIVATE_JWK "'$IDJAG_JWK'"
 mv "$ENV_FILE.tmp" "$ENV_FILE"
@@ -336,7 +353,7 @@ fi
 
 cat >&2 <<EOF
 
-Next: pnpm dev (restart it if it is running), then open http://localhost:3200/service-account, /wag or /idjag.
-The /spa, /jwks (federated Supabase sign-in) and MCP/RLS modes need your own
+Next: pnpm dev (restart it if it is running), then open http://localhost:3200/service-account, /spa, /wag or /idjag.
+The /jwks (federated Supabase sign-in) and MCP/RLS modes need your own
 IdP and are left as .env.example has them: see README.md.
 EOF
