@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.66.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.65.0...v0.66.0) (2026-12-11)
+
+
+### Features
+
+* model the Workload Authorization Grant fields ([#697](https://github.com/introspection-org/introspection-js-sdk/issues/697)) ([8e68a4f](https://github.com/introspection-org/introspection-js-sdk/commit/8e68a4fe1155cc3145b58885d0dcee7e4ef58a5a))
+
 ## [0.65.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.64.0...v0.65.0) (2026-12-10)
 
 
