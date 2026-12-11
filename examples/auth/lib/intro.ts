@@ -109,6 +109,8 @@ export function randomToken(): string {
 export interface BrokerSession {
   token: string;
   runtimeId: string;
+  /** The runtime's slug, when the route reports which one it resolved. */
+  runtime?: string;
   dpUrl: string;
 }
 
@@ -169,6 +171,24 @@ export async function workloadSession(req: {
   return (await res.json()) as BrokerSession & { scope: string | null };
 }
 
+/** Sign an ID-JAG for a person server-side and exchange it for their token. */
+export async function idJagSession(req: {
+  user: string;
+  email?: string;
+  scope?: string;
+}): Promise<BrokerSession & { scope: string | null }> {
+  const res = await fetch("/api/idjag/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(req),
+  });
+  if (!res.ok) {
+    const { error } = await res.json().catch(() => ({ error: "" }));
+    throw new Error(error || `ID-JAG token returned ${res.status}`);
+  }
+  return (await res.json()) as BrokerSession & { scope: string | null };
+}
+
 /**
  * Caller identity for attribution: rides `metadata.identity` on the
  * task create. For machine (client_credentials) tokens — which carry no
@@ -200,10 +220,79 @@ function conversationId(record: unknown): string | undefined {
   return typeof id === "string" ? id : undefined;
 }
 
-function formatEvent(ev: BaseEvent): string {
-  const payload = JSON.stringify(ev);
-  const data = payload.length > 200 ? `${payload.slice(0, 200)}…` : payload;
-  return `${ev.type}: ${data}`;
+const RESULT_PREVIEW_CHARS = 160;
+
+/**
+ * The stream's RUN_ERROR names only the symptom (a sandbox that never became
+ * ready); the task records the runtime's own reason, such as an MCP server it
+ * could not reach. Its first line is enough to act on.
+ */
+async function failureReason(
+  client: IntrospectionApiClient,
+  taskId: string,
+  fallback: string,
+): Promise<string> {
+  try {
+    const task = await client.tasks.get(taskId);
+    const error = task.metadata?.error;
+    if (typeof error === "string" && error.trim()) {
+      return error.trim().split("\n")[0];
+    }
+  } catch {
+    // The stream's own message still says the run failed.
+  }
+  return fallback;
+}
+
+/**
+ * Folds the AG-UI stream into one line per thing a reader cares about: each
+ * assistant message once it ends, each tool call with a preview of its result,
+ * and the run's lifecycle. Deltas, reasoning, startup timings and activity
+ * snapshots are dropped.
+ */
+function createEventSummarizer(): (ev: BaseEvent) => string | undefined {
+  const text = new Map<string, string>();
+  const tools = new Map<string, string>();
+  return (ev) => {
+    const e = ev as BaseEvent & Record<string, unknown>;
+    switch (ev.type) {
+      case "RUN_STARTED":
+        return "run started";
+      case "RUN_FINISHED":
+        return "run finished";
+      case "CUSTOM": {
+        const value = e.value as { phase?: unknown } | undefined;
+        return e.name === "run_lifecycle"
+          ? `run ${String(value?.phase)}`
+          : undefined;
+      }
+      case "TEXT_MESSAGE_CONTENT": {
+        const id = String(e.messageId);
+        text.set(id, (text.get(id) ?? "") + String(e.delta ?? ""));
+        return undefined;
+      }
+      case "TEXT_MESSAGE_END": {
+        const id = String(e.messageId);
+        const message = text.get(id)?.trim();
+        text.delete(id);
+        return message ? `assistant: ${message}` : undefined;
+      }
+      case "TOOL_CALL_START":
+        tools.set(String(e.toolCallId), String(e.toolCallName));
+        return undefined;
+      case "TOOL_CALL_RESULT": {
+        const name = tools.get(String(e.toolCallId)) ?? "tool";
+        const content = String(e.content ?? "").replace(/\s+/g, " ");
+        const preview =
+          content.length > RESULT_PREVIEW_CHARS
+            ? `${content.slice(0, RESULT_PREVIEW_CHARS)}…`
+            : content;
+        return `tool ${name} → ${preview}`;
+      }
+      default:
+        return undefined;
+    }
+  };
 }
 
 /**
@@ -325,7 +414,8 @@ export async function runTaskWithToken(
     runtime_id: runtimeId,
     ...(identity ? { identity } : {}),
   });
-  append("ok", `   ✓ task ${run.task?.id ?? run.run.task_id} created`);
+  const taskId = run.task?.id ?? run.run.task_id;
+  append("ok", `   ✓ task ${taskId} created`);
 
   let cancelled = false;
 
@@ -334,9 +424,24 @@ export async function runTaskWithToken(
   void (async () => {
     append("info", "Streaming task events …");
     try {
+      let runError: string | undefined;
+      const summarize = createEventSummarizer();
       for await (const ev of run.stream()) {
         if (cancelled) return;
-        append("info", `   ◂ ${formatEvent(ev)}`);
+        const line = summarize(ev);
+        if (line) append("info", `   ◂ ${line}`);
+        if (ev.type === "RUN_ERROR") {
+          runError = String(
+            (ev as { message?: unknown }).message ?? "run failed",
+          );
+        }
+      }
+      if (runError) {
+        append(
+          "err",
+          `   ✗ task failed: ${await failureReason(client, taskId, runError)}`,
+        );
+        return;
       }
       append("ok", "   ✓ stream complete");
     } catch (err) {

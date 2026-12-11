@@ -6,8 +6,10 @@
 #      uses in every mode
 #   2. a jwks application for the Workload Authorization Grant (/workload),
 #      with this app registered as its workload platform
-#   3. a stable WAG_PLATFORM_PRIVATE_JWK, so a restart keeps the key the
-#      Control Plane has cached
+#   3. a jwks application for the ID-JAG mode (/idjag), with this app
+#      registered as its enterprise identity provider
+#   4. stable WAG_PLATFORM_PRIVATE_JWK and ENTERPRISE_IDP_PRIVATE_JWK, so a
+#      restart keeps the keys the Control Plane has cached
 #
 # Re-running reuses the applications by name. It refuses to replace an
 # existing .env.local without --force; with --force it updates that file in
@@ -19,19 +21,37 @@
 #                          http://localhost:3200/api/workload; use
 #                          http://host.docker.internal:3200/api/workload when
 #                          the Control Plane runs in Docker). WAG_AS_ISSUER
-#                          takes the same host, at /api/wag
+#                          and ENTERPRISE_IDP_ISSUER take the same host, at
+#                          /api/wag and /api/enterprise
 #   --project SLUG_OR_ID   the project (default: the one from `introspection login`)
+#   --runtime SLUG         INTROSPECTION_RUNTIME, the runtime every mode but /workload runs
+#                          (default: the current value, else coding-agent, else the
+#                          project's only runtime that is not WAG_RUNTIME)
+#   --wag-runtime SLUG     WAG_RUNTIME, the runtime /workload runs: its `partner`
+#                          MCP binding uses the workload_grant connector (default:
+#                          the current value, else wag-partner-agent if the project
+#                          has it; unset, /workload runs INTROSPECTION_RUNTIME)
 #   --url URL              the Control Plane (default: the one from login, or
 #                          INTROSPECTION_API_BASE_URL)
+#   --cloud-dir DIR        an introspection-cloud checkout (default
+#                          ../../../introspection-cloud): when it holds
+#                          generated/emulate/mcp-tls.{crt,key} (make
+#                          dev-local-mcp), `pnpm dev` serves /api/mcp over TLS
+#                          on :3443 with them and MCP_SERVER_URL names it
 #   --force                update an existing .env.local
 set -euo pipefail
 
 SA_NAME="Auth example service account"
 WAG_NAME="Auth example workload platform"
+IDJAG_NAME="Auth example enterprise IdP"
 ENV_FILE=.env.local
 PLATFORM_ISSUER=http://localhost:3200/api/workload
 PROJECT=
 FORCE=
+CLOUD_DIR=../../../introspection-cloud
+RUNTIME_ARG=
+WAG_RUNTIME_ARG=
+WAG_RUNTIME_DEFAULT=wag-partner-agent
 
 say() { printf '==> %s\n' "$*" >&2; }
 fail() {
@@ -42,6 +62,9 @@ fail() {
 while [ $# -gt 0 ]; do
   case "$1" in
     --platform-issuer) PLATFORM_ISSUER="${2:?--platform-issuer needs a URL}"; shift 2 ;;
+    --cloud-dir) CLOUD_DIR="${2:?--cloud-dir needs a directory}"; shift 2 ;;
+    --runtime) RUNTIME_ARG="${2:?--runtime needs a slug}"; shift 2 ;;
+    --wag-runtime) WAG_RUNTIME_ARG="${2:?--wag-runtime needs a slug}"; shift 2 ;;
     --project | -p) PROJECT="${2:?--project needs a slug or id}"; shift 2 ;;
     --url) export INTROSPECTION_API_BASE_URL="${2:?--url needs a URL}"; shift 2 ;;
     --force | -f) FORCE=1; shift ;;
@@ -51,6 +74,7 @@ while [ $# -gt 0 ]; do
 done
 PLATFORM_ISSUER="${PLATFORM_ISSUER%/}"
 AS_ISSUER="${PLATFORM_ISSUER%/api/workload}/api/wag"
+ENTERPRISE_ISSUER="${PLATFORM_ISSUER%/api/workload}/api/enterprise"
 cd "$(dirname "$0")/.."
 
 command -v introspection >/dev/null 2>&1 ||
@@ -149,30 +173,74 @@ elif grep -q -- '--grant-profile' <<<"$(introspection applications idps create -
   WAG_REGISTERED=1
 fi
 
-# The broker resolves INTRO_RUNTIME (default coding-agent) by slug; keep it only
-# if this project has that runtime, else take the project's only one.
-RUNTIME="$(existing INTRO_RUNTIME)"
-RUNTIME="${RUNTIME:-coding-agent}"
-runtimes="$(introspection runtimes list --project "$PROJECT" -o json |
-  jq -r '(if type == "array" then . else .records end)[].slug')"
-if ! grep -qxF -- "$RUNTIME" <<<"$runtimes"; then
-  if [ "$(grep -c . <<<"$runtimes")" = 1 ]; then
-    say "this project has no runtime \"$RUNTIME\"; using its only one, \"$runtimes\""
-    RUNTIME="$runtimes"
-  else
-    say "warning: this project has no runtime \"$RUNTIME\"; set INTRO_RUNTIME in $ENV_FILE to one of: $(tr '\n' ' ' <<<"$runtimes")"
-  fi
+idjag="$(ensure_app "$IDJAG_NAME" jwks jwks)"
+IDJAG_ID="$(jq -r '.id' <<<"$idjag")"
+IDJAG_CLIENT_ID="$(jq -r '.client_id' <<<"$idjag")"
+idps="$(introspection applications idps list --app "$IDJAG_ID" -o json)"
+if jq -e --arg iss "$ENTERPRISE_ISSUER" \
+  'any((if type == "array" then . else .records end)[];
+       .issuer == $iss and (.grant_profile // null) == null and .disabled_at == null)' \
+  <<<"$idps" >/dev/null; then
+  say "$ENTERPRISE_ISSUER is already registered as the enterprise IdP"
+else
+  say "registering $ENTERPRISE_ISSUER as the enterprise IdP"
+  introspection applications idps create --app "$IDJAG_ID" --issuer "$ENTERPRISE_ISSUER" \
+    -o json >/dev/null
+fi
+# The ID-JAG grant authenticates the application with its client secret.
+IDJAG_SECRET="$(existing IDJAG_CLIENT_SECRET)"
+if [ "$(existing IDJAG_CLIENT_ID)" != "$IDJAG_CLIENT_ID" ] || [ -z "$IDJAG_SECRET" ]; then
+  say "minting a client secret for \"$IDJAG_NAME\""
+  IDJAG_SECRET="$(introspection applications secrets create --app "$IDJAG_ID" \
+    --name auth-example -o json | jq -r '.secret // empty')"
+  [ -n "$IDJAG_SECRET" ] || fail "the CLI returned no secret for application $IDJAG_ID"
 fi
 
-WAG_JWK="$(existing WAG_PLATFORM_PRIVATE_JWK)"
-if [ -z "$WAG_JWK" ]; then
-  WAG_JWK="$(node --input-type=module -e '
+# The broker resolves both runtimes by slug. WAG_RUNTIME is the one whose
+# `partner` binding is the workload-grant connector; INTROSPECTION_RUNTIME serves every
+# other mode, so it is never the WAG runtime.
+runtimes="$(introspection runtimes list --project "$PROJECT" -o json |
+  jq -r '(if type == "array" then . else .records end)[].slug' | sort -u)"
+has_runtime() { grep -qxF -- "$1" <<<"$runtimes"; }
+
+WAG_RUNTIME="${WAG_RUNTIME_ARG:-$(existing WAG_RUNTIME)}"
+if [ -z "$WAG_RUNTIME" ] && has_runtime "$WAG_RUNTIME_DEFAULT"; then
+  WAG_RUNTIME="$WAG_RUNTIME_DEFAULT"
+fi
+if [ -n "$WAG_RUNTIME" ] && ! has_runtime "$WAG_RUNTIME"; then
+  say "warning: this project has no runtime \"$WAG_RUNTIME\" for WAG_RUNTIME; /workload will fail until it does"
+fi
+
+RUNTIME="${RUNTIME_ARG:-$(existing INTROSPECTION_RUNTIME)}"
+if [ -z "$RUNTIME_ARG" ] && { [ -z "$RUNTIME" ] || [ "$RUNTIME" = "$WAG_RUNTIME" ] || ! has_runtime "$RUNTIME"; }; then
+  others="$(grep -vxF -- "${WAG_RUNTIME:-}" <<<"$runtimes" || true)"
+  if has_runtime coding-agent && [ "$WAG_RUNTIME" != coding-agent ]; then
+    RUNTIME=coding-agent
+  elif [ "$(grep -c . <<<"$others")" = 1 ]; then
+    RUNTIME="$others"
+  elif [ -n "$RUNTIME" ] && [ "$RUNTIME" != "$WAG_RUNTIME" ]; then
+    :
+  else
+    say "warning: pick INTROSPECTION_RUNTIME with --runtime, one of: $(tr '\n' ' ' <<<"$others")"
+    RUNTIME="${RUNTIME:-coding-agent}"
+  fi
+fi
+[ -z "$RUNTIME_ARG" ] && ! has_runtime "$RUNTIME" &&
+  say "warning: this project has no runtime \"$RUNTIME\"; set INTROSPECTION_RUNTIME with --runtime"
+say "INTROSPECTION_RUNTIME=$RUNTIME, WAG_RUNTIME=${WAG_RUNTIME:-(unset: /workload runs INTROSPECTION_RUNTIME)}"
+
+new_jwk() {
+  node --input-type=module -e '
     const { privateKey } = await crypto.subtle.generateKey(
       { name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
     const { kty, crv, x, y, d } = await crypto.subtle.exportKey("jwk", privateKey);
     process.stdout.write(JSON.stringify({ kty, crv, x, y, d }));
-  ')"
-fi
+  '
+}
+WAG_JWK="$(existing WAG_PLATFORM_PRIVATE_JWK)"
+[ -n "$WAG_JWK" ] || WAG_JWK="$(new_jwk)"
+IDJAG_JWK="$(existing ENTERPRISE_IDP_PRIVATE_JWK)"
+[ -n "$IDJAG_JWK" ] || IDJAG_JWK="$(new_jwk)"
 
 trap 'rm -f "$ENV_FILE.tmp" "$ENV_FILE.tmp.next"' EXIT
 umask 077
@@ -196,7 +264,18 @@ unset_env() {
 set_env NEXT_PUBLIC_INTROSPECTION_PROJECT "$PROJECT"
 set_env NEXT_PUBLIC_INTROSPECTION_CP_URL "$CP_URL"
 if [ -n "$DP_URL" ]; then set_env INTROSPECTION_DP_URL "$DP_URL"; else unset_env INTROSPECTION_DP_URL; fi
-set_env INTRO_RUNTIME "$RUNTIME"
+set_env INTROSPECTION_RUNTIME "$RUNTIME"
+MCP_TLS_DIR="$CLOUD_DIR/generated/emulate"
+if [ -f "$MCP_TLS_DIR/mcp-tls.crt" ] && [ -f "$MCP_TLS_DIR/mcp-tls.key" ]; then
+  MCP_TLS_DIR="$(cd "$MCP_TLS_DIR" && pwd)"
+  set_env MCP_TLS_CERT "$MCP_TLS_DIR/mcp-tls.crt"
+  set_env MCP_TLS_KEY "$MCP_TLS_DIR/mcp-tls.key"
+  set_env MCP_SERVER_URL "https://host.docker.internal:3443/api/mcp"
+  say "pnpm dev serves /api/mcp over TLS on :3443; run \`make dev-local-mcp\` in $CLOUD_DIR so the egress trusts it"
+else
+  say "no $MCP_TLS_DIR/mcp-tls.crt: run \`make dev-local-mcp\` in introspection-cloud (or pass --cloud-dir) for the partner MCP modes"
+fi
+if [ -n "$WAG_RUNTIME" ]; then set_env WAG_RUNTIME "$WAG_RUNTIME"; else unset_env WAG_RUNTIME; fi
 set_env INTROSPECTION_SERVICE_ACCOUNT_CLIENT_ID "$SA_CLIENT_ID"
 set_env INTROSPECTION_SERVICE_ACCOUNT_CLIENT_SECRET "$SA_SECRET"
 set_env WAG_AS_ISSUER "$AS_ISSUER"
@@ -204,9 +283,14 @@ set_env WAG_TRUSTED_ISSUERS "$CP_URL/v1/applications/$WAG_CLIENT_ID"
 set_env WAG_PLATFORM_ISSUER "$PLATFORM_ISSUER"
 set_env WAG_CLIENT_ID "$WAG_CLIENT_ID"
 set_env WAG_PLATFORM_PRIVATE_JWK "'$WAG_JWK'"
+set_env ENTERPRISE_IDP_ISSUER "$ENTERPRISE_ISSUER"
+set_env IDJAG_CLIENT_ID "$IDJAG_CLIENT_ID"
+set_env IDJAG_CLIENT_SECRET "$IDJAG_SECRET"
+unset_env IDJAG_RESOURCE
+set_env ENTERPRISE_IDP_PRIVATE_JWK "'$IDJAG_JWK'"
 mv "$ENV_FILE.tmp" "$ENV_FILE"
 
-say "wrote $(pwd)/$ENV_FILE (the client secret is in it, not printed here)"
+say "wrote $(pwd)/$ENV_FILE (the client secrets are in it, not printed here)"
 
 if [ -z "$WAG_REGISTERED" ]; then
   cat >&2 <<EOF
@@ -220,7 +304,7 @@ fi
 
 cat >&2 <<EOF
 
-Next: pnpm dev, then open http://localhost:3200/service-account or /workload.
+Next: pnpm dev, then open http://localhost:3200/service-account, /workload or /idjag.
 The /spa, /jwks (federated Supabase sign-in) and MCP/RLS modes need your own
 IdP and are left as .env.example has them: see README.md.
 EOF

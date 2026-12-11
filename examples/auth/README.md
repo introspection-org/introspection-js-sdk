@@ -17,13 +17,14 @@ runtime, **with no API key in the browser**.
 
 ## What it demonstrates
 
-| Route              | Application type   | Who it's for                                           | End-user identity                                  |
-| ------------------ | ------------------ | ------------------------------------------------------ | -------------------------------------------------- |
-| `/jwks`            | `jwks`             | You have your own IdP (Supabase, Auth0, any JWKS)      | `customer` member, proven by the partner IdP       |
-| `/spa`             | `spa`              | Introspection-hosted login (PKCE), optionally brokered | Introspection member (or `customer` if brokered)   |
-| `/service-account` | `service_account`  | No end users (server / CI)                             | caller-asserted via `metadata.identity`            |
-| `/workload`        | typed (+ WAG IdP)  | You run agents and vouch for them (workload platform)  | the application's agent member; WAG `sub` audited  |
-| `/api/mcp`         | partner MCP server | the integration partner's MCP                          | the verified assertion `sub` (per-user scratchpad) |
+| Route              | Application type    | Who it's for                                           | End-user identity                                  |
+| ------------------ | ------------------- | ------------------------------------------------------ | -------------------------------------------------- |
+| `/jwks`            | `jwks`              | You have your own IdP (Supabase, Auth0, any JWKS)      | `customer` member, proven by the partner IdP       |
+| `/spa`             | `spa`               | Introspection-hosted login (PKCE), optionally brokered | Introspection member (or `customer` if brokered)   |
+| `/service-account` | `service_account`   | No end users (server / CI)                             | caller-asserted via `metadata.identity`            |
+| `/workload`        | typed (+ WAG IdP)   | You run agents and vouch for them (workload platform)  | the application's agent member; WAG `sub` audited  |
+| `/idjag`           | `jwks` (+ your IdP) | Your IdP grants an agent access for a person           | `customer` member for the ID-JAG `sub`             |
+| `/api/mcp`         | partner MCP server  | the integration partner's MCP                          | the verified assertion `sub` (per-user scratchpad) |
 
 Application types are mutually exclusive: each offers one way in, and an app
 that needs two registers two applications. That is why this sample asks for a
@@ -98,7 +99,11 @@ It reads the Control Plane URL and project from `introspection whoami`, then:
 - generates `WAG_PLATFORM_PRIVATE_JWK`, so restarts keep the key the Control
   Plane has cached;
 - sets `NEXT_PUBLIC_INTROSPECTION_PROJECT`, `NEXT_PUBLIC_INTROSPECTION_CP_URL`
-  and, for a local Control Plane on `:8000`, `INTROSPECTION_DP_URL` (`:8002`).
+  and, for a local Control Plane on `:8000`, `INTROSPECTION_DP_URL` (`:8002`);
+- picks two runtimes: `WAG_RUNTIME`, the one `/workload` runs, whose `partner`
+  MCP binding uses the `workload_grant` connector (`wag-partner-agent` if the
+  project has it), and `INTROSPECTION_RUNTIME` for every other mode, never the
+  WAG runtime. `--runtime` and `--wag-runtime` choose them instead.
 
 The secret goes into `.env.local` (mode `600`) and is never printed. A rerun
 reuses the applications by name; it leaves an existing `.env.local` alone
@@ -161,7 +166,7 @@ introspection applications idps create --app <application id> \
 # Register this app's /api/mcp endpoint and link it
 # (the link installs the application's ES256 assertion signing keys):
 introspection endpoints create --name "sample-auth partner mcp" \
-  --base-url http://host.docker.internal:3200/api/mcp \
+  --base-url https://host.docker.internal:3443/api/mcp \
   --assertion-claim role=authenticated \
   --app <jwks_app_id>
 ```
@@ -241,7 +246,7 @@ introspection connectors create --name "Auth example WAG" --slug auth-example-wa
   --api-host host.docker.internal --scope get_value --scope set_value
 introspection bindings endpoints create --name "Auth example partner MCP (WAG)" \
   --kind mcp --mcp-server-id partner --connector auth-example-wag \
-  --endpoint-url http://host.docker.internal:3200/api/mcp
+  --endpoint-url https://host.docker.internal:3443/api/mcp
 ```
 
 `--application-id` takes the application's `id`, not its `client_id`;
@@ -253,8 +258,11 @@ Then add `{CP}/v1/applications/<that application's client_id>` to
 Control Plane fetches the metadata and exchanges the WAG, so `WAG_AS_ISSUER` and
 the connector's audience must be a URL it reaches (`localhost` for a Control
 Plane run with `make dev`). The sandbox calls the MCP server, so the endpoint
-URL and `MCP_SERVER_URL` must be one it reaches (`host.docker.internal` for a
-sandbox in Docker). The key and the replay set live in memory, so a
+URL and `MCP_SERVER_URL` must be one it reaches over TLS, since the egress
+reaches every MCP server that way. Against a local stack, `pnpm dev` serves
+`/api/mcp` on `https://host.docker.internal:3443` with introspection-cloud's
+`generated/emulate/mcp-tls.*` (setup.sh sets `MCP_TLS_CERT` / `MCP_TLS_KEY`), and
+`make dev-local-mcp` in introspection-cloud has the egress trust it. The key and the replay set live in memory, so a
 multi-instance deployment needs a persistent key and a shared replay store.
 
 ### B. The partner's agent calls the platform (`/workload`)
@@ -299,6 +307,63 @@ Optional fields: `tenant_claim` / `tenant_value` (a claim the WAG must carry
 with that value) and `required_claims`. Set `WAG_CLIENT_ID` to the application's
 `client_id`. The issuer must be reachable from the CP; for a CP in Docker, set
 `WAG_PLATFORM_ISSUER` (and register) `http://host.docker.internal:3200/api/workload`.
+
+## Identity Assertion JWT Authorization Grant (ID-JAG)
+
+An ID-JAG
+([draft-ietf-oauth-identity-assertion-authz-grant](https://datatracker.ietf.org/doc/draft-ietf-oauth-identity-assertion-authz-grant/))
+is a short-lived JWT (`typ: oauth-id-jag+jwt`) in which an enterprise identity
+provider grants an agent access to another application on behalf of a person
+it has signed in, presented with the RFC 7523 `jwt-bearer` grant. Where a WAG's
+`sub` is the agent, an ID-JAG's `sub` is the person: the token the Control
+Plane mints acts for that person, as a `customer` member, with the
+application's agent as the actor.
+
+Here the sample is the enterprise IdP (`/idjag`). `POST /api/idjag/token`:
+
+1. reads the Control Plane's issuer from
+   `{CP}/.well-known/oauth-authorization-server`;
+2. signs an ID-JAG: `iss: ENTERPRISE_IDP_ISSUER`, `sub` from the request's
+   `user` (default `alice`), `aud` the Control Plane's issuer,
+   `client_id: IDJAG_CLIENT_ID`, 5-minute `exp`, random `jti`, optional `scope`
+   and `email`;
+3. posts it to `{CP}/v1/oauth/token` as
+   `grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer` with `client_id`,
+   `client_secret` (`IDJAG_CLIENT_SECRET`) and `project`.
+
+The CP authenticates the application, checks that the ID-JAG names it in
+`client_id` and the CP in `aud`, verifies it against
+`{ENTERPRISE_IDP_ISSUER}/.well-known/jwks.json`, served by
+`/api/enterprise/.well-known/jwks.json`, refuses a reused `jti`, caps the
+`scope` claim to the application's ceiling, and returns
+`{access_token, token_type, expires_in, scope, dp_url}`. An ID-JAG may also name
+`resource`, which must then be the project's Data Plane `/v1/mcp`. The same
+person resolves to the same member every time (`{application_idp_id}:{sub}`).
+The page runs a task with the token like the other modes; its prompt asks the
+agent which member it acts as.
+
+Register the IdP on a `jwks` application (`scripts/setup.sh` creates "Auth
+example enterprise IdP" and does this):
+
+```bash
+introspection applications create --type jwks --name "Auth example enterprise IdP"
+# → client_id → IDJAG_CLIENT_ID (note the printed `id` for --app below)
+introspection applications secrets create --app <application id> --name auth-example
+# → secret → IDJAG_CLIENT_SECRET
+introspection applications idps create --app <application id> \
+  --issuer http://localhost:3200/api/enterprise
+```
+
+A registration with no `--grant-profile` is an end-user federation, which is
+what an ID-JAG needs; a `wag` registration is never read for one. The signing
+key is generated at startup unless `ENTERPRISE_IDP_PRIVATE_JWK` holds a private
+EC P-256 JWK. The issuer must be reachable from the CP; for a CP in Docker, run
+`scripts/setup.sh --platform-issuer http://host.docker.internal:3200/api/workload`,
+which moves this issuer to the same host.
+
+The platform verifies ID-JAGs; it does not yet issue them to partners. To call
+a partner as a person, use the identity assertion (`/jwks` and `/api/mcp`); to
+call one as the runtime, use a WAG (above).
 
 ## Database-enforced isolation (RLS) — optional
 
