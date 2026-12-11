@@ -220,3 +220,27 @@ a {
   color: var(--err);
   margin: 0;
 }
+
+.badge {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 1px 7px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+.field-help .badge {
+  margin-left: 0;
+}
+.badge-supabase {
+  border-color: #3ecf8e;
+  color: #3ecf8e;
+}
+.mode-btn.mode-disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

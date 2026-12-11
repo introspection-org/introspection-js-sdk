@@ -59,7 +59,7 @@ export function runtime(): string {
 }
 
 /**
- * The runtime `/workload` runs: one whose `partner` MCP binding uses the
+ * The runtime `/wag` runs: one whose `partner` MCP binding uses the
  * `workload_grant` connector, so the platform calls the partner as the runtime.
  * Falls back to {@link runtime}.
  */

@@ -5,3 +5,4 @@
 *.tsbuildinfo
 .env
 .env.local
+.tunnel-host

@@ -6,6 +6,8 @@
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "setup:apps": "scripts/setup.sh",
+    "setup:supabase": "scripts/setup.sh --force --supabase",
+    "tunnel": "scripts/tunnel.sh",
     "build": "next build",
     "start": "next start --port 3200",
     "lint": "eslint .",
