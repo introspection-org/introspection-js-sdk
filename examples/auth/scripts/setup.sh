@@ -244,7 +244,12 @@ else
 fi
 SPA_CLIENT_ID="$(jq -r '.client_id' <<<"$spa")"
 
-# /jwks federates your own Supabase project, so it is set up only on request.
+# /jwks federates your own Supabase project, so it is set up only on request,
+# and kept on later runs once it has been.
+if [ -z "$SUPABASE" ] && [ -n "$(existing NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)" ] &&
+  [[ "$(existing NEXT_PUBLIC_SUPABASE_URL)" == http* ]]; then
+  SUPABASE=1
+fi
 if [ -n "$SUPABASE" ]; then
   current_url="$(existing NEXT_PUBLIC_SUPABASE_URL)"
   current_key="$(existing NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)"
@@ -252,12 +257,21 @@ if [ -n "$SUPABASE" ]; then
   SUPABASE_URL="${SUPABASE_URL:-$current_url}"
   SUPABASE_KEY="${SUPABASE_KEY:-$current_key}"
   if [ -z "$SUPABASE_URL" ] && [ -t 0 ]; then
-    read -r -p "Supabase project URL (https://<ref>.supabase.co, Enter to skip): " SUPABASE_URL
+    read -r -p "Supabase project URL or ref (https://<ref>.supabase.co, Enter to skip): " SUPABASE_URL
   fi
   if [ -n "$SUPABASE_URL" ] && [ -z "$SUPABASE_KEY" ] && [ -t 0 ]; then
     read -r -p "Supabase publishable key: " SUPABASE_KEY
   fi
   SUPABASE_URL="${SUPABASE_URL%/}"
+  # Accept the project ref on its own, or a host without its scheme.
+  if [[ "$SUPABASE_URL" =~ ^[a-z0-9]{20}$ ]]; then
+    SUPABASE_URL="https://$SUPABASE_URL.supabase.co"
+  elif [ -n "$SUPABASE_URL" ] && [[ "$SUPABASE_URL" != http*://* ]]; then
+    SUPABASE_URL="https://$SUPABASE_URL"
+  fi
+  if [ -n "$SUPABASE_URL" ] && ! [[ "$SUPABASE_URL" =~ ^https?://[A-Za-z0-9.-]+(:[0-9]+)?$ ]]; then
+    fail "$SUPABASE_URL is not a Supabase project URL: give https://<ref>.supabase.co or the ref"
+  fi
 fi
 if [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_KEY" ]; then
   SUPABASE_ISSUER="$SUPABASE_URL/auth/v1"
@@ -405,8 +419,13 @@ Signed in to the Introspection web app, run this in its browser devtools console
 EOF
 fi
 
+if [ -n "${FEDERATED_CLIENT_ID:-}" ]; then
+  JWKS_NEXT="/jwks signs in with your Supabase project, $SUPABASE_URL."
+else
+  JWKS_NEXT="/jwks signs in with your own Supabase project: pnpm run setup:supabase sets it up."
+fi
 cat >&2 <<EOF
 
-Next: pnpm dev (restart it if it is running), then open http://localhost:3200/service-account, /spa, /wag or /idjag.
-/jwks signs in with your own Supabase project: \`pnpm run setup:supabase\` sets it up.
+Next: pnpm dev (restart it if it is running), then open http://localhost:3200.
+$JWKS_NEXT
 EOF
