@@ -30,11 +30,11 @@
   },
   "devDependencies": {
     "@aauth/agent": "^4.1.1",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.4.6",
+    "eslint-config-next": "^16.5.1",
     "typescript": "^6.0.3"
   }
 }
