@@ -43,7 +43,7 @@
     "@opentelemetry/api": "^1.10.0",
     "https-proxy-agent": "^9.1.0",
     "proxy-from-env": "^2.1.0",
-    "undici": "^8.12.4"
+    "undici": "^8.14.1"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
