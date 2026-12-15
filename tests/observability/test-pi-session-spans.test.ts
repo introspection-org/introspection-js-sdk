@@ -291,4 +291,118 @@ describe("pi-session-spans", () => {
     expect(expected[0]?.parts[0]?.type).toBe("compaction");
     expect(last?.attributes.gen_ai?.input?.messages).toEqual(expected);
   });
+
+  // Pi's own projection is the oracle: each request's input is what Pi sent
+  // under the edits appended before it.
+  it("applies the context edits Pi sent each request under", () => {
+    const session = SessionManager.inMemory();
+    const append = (message: object) =>
+      session.appendMessage(message as Message);
+    const expected: unknown[] = [];
+    const respond = (message: object) => {
+      expected.push(
+        messagesToInputMessages(
+          convertToLlm(session.buildSessionContext().messages),
+        ),
+      );
+      return append(message);
+    };
+
+    const userId = append(user);
+    respond(call);
+    const resultId = append({
+      ...result,
+      content: [{ type: "text", text: "STEP-TWO-1500 ".repeat(20) }],
+    });
+    respond({ ...answer, timestamp: 4000 });
+    append({ role: "user", content: "Again", timestamp: 5000 });
+    session.appendContextEdit(resultId, { content: "trimmed" });
+    session.appendContextEdit(userId, null);
+    respond({ ...answer, timestamp: 6000 });
+    session.appendContextEdit(resultId, null);
+    append({ role: "user", content: "Once more", timestamp: 7000 });
+    respond({ ...answer, timestamp: 8000 });
+
+    const file = [session.getHeader(), ...session.getEntries()]
+      .map((entry) => JSON.stringify(entry))
+      .join("\n");
+    const chats = piSessionToSpans(file, "conv-1").data.filter((span) =>
+      span.name?.startsWith("chat "),
+    );
+
+    expect(
+      chats.map((span) => span.attributes.gen_ai?.input?.messages),
+    ).toEqual(expected);
+    const third = chats[2]!;
+    expect(JSON.stringify(third.attributes.gen_ai?.input?.messages)).toContain(
+      "trimmed",
+    );
+    expect(
+      JSON.stringify(chats[3]!.attributes.gen_ai?.input?.messages),
+    ).not.toContain("STEP-TWO-1500");
+    expect(
+      chats.map((span) => span.attributes.introspection?.context_edit),
+    ).toEqual([
+      undefined,
+      undefined,
+      {
+        count: 2,
+        omitted: 1,
+        replaced: 1,
+        active: 2,
+        touches_last_output: false,
+      },
+      {
+        count: 1,
+        omitted: 1,
+        replaced: 0,
+        active: 2,
+        touches_last_output: false,
+      },
+    ]);
+    expect(third.events?.map((event) => event.attributes)).toEqual([
+      {
+        "introspection.context_edit.target_id": resultId,
+        "introspection.context_edit.kind": "replace",
+        "introspection.context_edit.target_role": "toolResult",
+        "introspection.context_edit.target_tool_name": "read",
+        "introspection.context_edit.chars_before": 280,
+        "introspection.context_edit.chars_after": 7,
+      },
+      {
+        "introspection.context_edit.target_id": userId,
+        "introspection.context_edit.kind": "omit",
+        "introspection.context_edit.target_role": "user",
+        "introspection.context_edit.chars_before": 13,
+        "introspection.context_edit.chars_after": 0,
+      },
+    ]);
+    expect(JSON.stringify(third.events)).not.toContain("trimmed");
+  });
+
+  it("flags an edit to the output of the request before", () => {
+    const session = SessionManager.inMemory();
+    const append = (message: object) =>
+      session.appendMessage(message as Message);
+    append(user);
+    const failed = append({
+      ...answer,
+      stopReason: "error",
+      errorMessage: "overloaded",
+    });
+    session.appendContextEdit(failed, null);
+    append({ ...answer, timestamp: 5000 });
+
+    const file = [session.getHeader(), ...session.getEntries()]
+      .map((entry) => JSON.stringify(entry))
+      .join("\n");
+    const [, retry] = piSessionToSpans(file, "conv-1").data;
+    expect(retry?.attributes.introspection?.context_edit).toMatchObject({
+      count: 1,
+      touches_last_output: true,
+    });
+    expect(
+      retry?.attributes.gen_ai?.input?.messages?.map((m) => m.role),
+    ).toEqual(["user"]);
+  });
 });

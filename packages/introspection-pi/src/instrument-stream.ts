@@ -35,6 +35,7 @@ import {
   serverAttributes,
   type AgentMeta,
 } from "./attributes.js";
+import type { ContextEditTelemetry } from "./context-edits.js";
 import { classifyErrorType, classifyThrownErrorType } from "./error-type.js";
 import { genAiMetrics, type GenAiMetrics } from "./metrics.js";
 
@@ -80,6 +81,13 @@ export interface InstrumentStreamOptions {
    */
   getCompactionSummaries?: () => readonly string[];
   /**
+   * Returns the `introspection.context_edit.*` attributes and events for the
+   * next chat span. Called exactly once per span, so a stateful reader can
+   * report the edits appended since the previous one. `instrumentSession`
+   * wires one that reads Pi's `context_edit` session entries.
+   */
+  getContextEdits?: () => ContextEditTelemetry;
+  /**
    * Classify a stream that ended with stop reason `"aborted"` (the caller's
    * AbortSignal fired mid-generation; pi never maps provider timeouts to
    * `"aborted"`). Called at span end. Return the
@@ -121,11 +129,13 @@ export function instrumentStream(
     // Compute the full attribute set up front and pass it at span creation
     // time so samplers see gen_ai.operation.name / provider / model /
     // server.*.
+    const contextEdits = opts.getContextEdits?.();
     const attributes: Attributes = {
       ...chatRequestAttributes(model, context, opts.meta, {
         compactionSummaries: opts.getCompactionSummaries?.(),
         streamOptions: options,
       }),
+      ...contextEdits?.attributes,
       ...opts.extraAttributes?.(model, context),
     };
 
@@ -134,6 +144,9 @@ export function instrumentStream(
       { kind: SpanKind.CLIENT, attributes },
       parentContext ?? undefined,
     );
+    for (const event of contextEdits?.events ?? []) {
+      span.addEvent(event.name, event.attributes, event.time);
+    }
 
     const proxy = createAssistantMessageEventStream();
     const spanContext = trace.setSpan(
