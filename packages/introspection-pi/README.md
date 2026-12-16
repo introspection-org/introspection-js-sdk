@@ -22,7 +22,7 @@ Hosts holding a live coding-agent session (an object exposing `agent` and
 `sessionManager`) attach everything at once — chat spans through the
 wrapped stream function, `execute_tool` spans per tool call, one
 `invoke_agent` span per run that the others nest under, and structural
-compaction detection from the session tree:
+compaction and context-edit detection from the session tree:
 
 ```ts
 import { trace } from "@opentelemetry/api";
@@ -148,6 +148,15 @@ For each LLM call (`chat ${model}` span):
 - `gen_ai.response.id`, `gen_ai.response.finish_reasons`
 - `gen_ai.response.time_to_first_chunk`
 - `gen_ai.conversation.compacted` when compacted history was sent
+- `introspection.context_edit.*` when Pi `context_edit` entries shaped the
+  request (`instrumentSession` only): `count`, `omitted` and `replaced` for
+  the edits appended since the previous chat span, `active` for the entries
+  with an edit in effect, and `touches_last_output` when a new edit targets
+  the previous call's output or a later entry. Each new edit is also an
+  `introspection.context_edit` span event with its `target_id`,
+  `target_role`, `target_tool_name` (tool results), `kind` (`omit` |
+  `replace`), `chars_before` and `chars_after`. The edited text itself is
+  only ever in `gen_ai.input.messages`.
 - `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`
 - `gen_ai.usage.reasoning.output_tokens` when reported
 - `gen_ai.usage.cache_read.input_tokens`, `gen_ai.usage.cache_creation.input_tokens` (when > 0)
@@ -220,7 +229,9 @@ instrumentation:
 pi-session-spans ~/.pi/agent/sessions/<session>.jsonl my-conversation > spans.json
 ```
 
-The same is available in code as `piSessionToSpans`.
+The same is available in code as `piSessionToSpans`. Each request's input
+applies the `context_edit` entries appended before it, as Pi did, and its span
+carries the same `introspection.context_edit.*` attributes and events.
 
 ## Content scrubbing
 

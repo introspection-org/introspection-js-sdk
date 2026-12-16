@@ -12,7 +12,9 @@
  * Compaction summaries are sourced structurally from the session tree
  * (`sessionManager.getEntries()` filtered to `type === "compaction"`), so
  * detection does not depend on the prose wrapper pi renders around them —
- * callers no longer wire `getCompactionSummaries` by hand.
+ * callers no longer wire `getCompactionSummaries` by hand. Pi's
+ * `context_edit` entries are read the same way, for the
+ * `introspection.context_edit.*` attributes and events on each chat span.
  */
 import {
   type Attributes,
@@ -23,6 +25,10 @@ import {
 import type { Agent, StreamFn } from "@earendil-works/pi-agent-core";
 import { type AbortTerminationReason } from "@introspection-sdk/types";
 import { type AgentMeta, type McpToolOrigin } from "./attributes.js";
+import {
+  contextEditReader,
+  type ContextEditSessionManager,
+} from "./context-edits.js";
 import { instrumentAgent } from "./instrument-agent.js";
 import { instrumentStream } from "./instrument-stream.js";
 
@@ -34,7 +40,7 @@ import { instrumentStream } from "./instrument-stream.js";
  */
 export interface InstrumentableAgentSession {
   agent: Agent;
-  sessionManager: { getEntries(): readonly unknown[] };
+  sessionManager: ContextEditSessionManager;
 }
 
 export interface InstrumentSessionOptions {
@@ -135,6 +141,7 @@ export function instrumentSession(
       : {}),
     ...(extraAttributes ? { extraAttributes: () => extraAttributes() } : {}),
     getCompactionSummaries: () => compactionSummaries(session),
+    getContextEdits: contextEditReader(session.sessionManager),
   });
 
   return {

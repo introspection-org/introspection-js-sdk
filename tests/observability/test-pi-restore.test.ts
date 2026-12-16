@@ -484,6 +484,44 @@ for (const route of ROUTES) {
       expectFullPrefix(route, previous, call);
     });
 
+    scenario("context-edit", async (cell) => {
+      const opts = { cell, tools: [await weatherTool()] };
+      const live = await start(route, opts);
+      await turn(live, WEATHER);
+      await turn(live, FOLLOW_UP);
+      const manager = live.session.sessionManager;
+      const branch = manager.getBranch();
+      const call = branch.find(
+        (e) =>
+          e.type === "message" &&
+          e.message.role === "assistant" &&
+          e.message.content.some((part) => part.type === "toolCall"),
+      )!;
+      const result = branch.find(
+        (e) => e.type === "message" && e.message.role === "toolResult",
+      )!;
+      manager.appendContextEdit(call.id, null);
+      manager.appendContextEdit(result.id, null);
+      live.session.refreshContext();
+      expect(
+        live.session.agent.state.messages.some((m) => m.role === "toolResult"),
+      ).toBe(false);
+      await turn(live, NEXT);
+      const previous = live.calls.at(-1)!;
+
+      const { call: restored, attempts } = await restoredTurn(
+        route,
+        live,
+        opts,
+        "Thanks. One word.",
+      );
+      const [liveNext] = await turn(live, "Thanks. One word.");
+
+      report(route, "context-edit", previous, restored, attempts);
+      expect(restored.body).toEqual(liveNext!.body);
+      expectFullPrefix(route, previous, restored);
+    });
+
     scenario("combined", async (cell) => {
       const opts: SessionOptions = {
         cell,

@@ -94,6 +94,16 @@ export {
   type RestoreSessionOptions,
 } from "./restore.js";
 
+// Context edits — the attribute and event names chat spans record for Pi's
+// `context_edit` session entries.
+export {
+  CONTEXT_EDIT_EVENT,
+  ContextEditAttr,
+  type ContextEditEvent,
+  type ContextEditSessionManager,
+  type ContextEditTelemetry,
+} from "./context-edits.js";
+
 // Offline rendering — a Pi session file as the span list the platform's
 // conversation export returns (also the `pi-session-spans` bin).
 export { piSessionToSpans, SENT_SYSTEM_PROMPT_ENTRY } from "./session-spans.js";
