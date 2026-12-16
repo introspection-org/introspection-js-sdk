@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.68.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.67.0...v0.68.0) (2026-12-16)
+
+
+### Features
+
+* **pi:** record context_edit entries on chat spans and apply them offline ([#706](https://github.com/introspection-org/introspection-js-sdk/issues/706)) ([dffb1f7](https://github.com/introspection-org/introspection-js-sdk/commit/dffb1f71c912353c392fe01994a034a3ce1e4fe0))
+
 ## [0.67.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.66.0...v0.67.0) (2026-12-11)
 
 
