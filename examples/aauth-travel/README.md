@@ -43,6 +43,15 @@ The platform's egress and Person Server call the booking provider and the Browse
 - `PERSON_SERVER=acme pnpm dev` has Acme run its own Person Server here, built on [`@introspection-sdk/aauth-person-server`](../../packages/introspection-aauth-person-server), instead of Introspection's hosted one.
 - `AAUTH_SIGNING_ALG=ML-DSA-65 pnpm dev` signs the booking provider's and Acme's tokens with post-quantum ML-DSA-65 keys (Node.js 24.7 or later), each publishing its Ed25519 key beside it.
 - `BROWSERBASE_API_KEY=… pnpm dev` searches real flights through Browserbase's hosted MCP instead of the mock.
+- `FLIGHT_SEARCH=browser pnpm dev` searches flights through our own browser-use client, [`@introspection-sdk/browser-agent`](../../packages/introspection-browser-agent), instead of Browserbase. The flight search binding points at this app's `/browser/mcp`, which speaks Browserbase's MCP tools so the recipe is unchanged, and drives a real Chrome over CDP:
+
+  ```bash
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" \
+    --remote-debugging-port=9222 --user-data-dir="$HOME/.introspection/browser/flightsector"
+  FLIGHT_SEARCH=browser pnpm dev
+  ```
+
+  The browser loads this app's own search page (`/flights`), types into it and reads the results from the page, so a search needs no live airline site; `FLIGHT_SEARCH_SITE=live` sends it to Google Flights instead. `act` needs `TYPESAFE_API_KEY`, for Jev to choose each step. `BROWSER_CDP_URL` names another browser, such as a hosted provider's CDP endpoint. The binding's bearer, `BROWSER_SEARCH_KEY` in `.env.local`, is the only caller this endpoint answers, since it drives a browser.
 
 [HOW-IT-WORKS.md](./HOW-IT-WORKS.md) covers the parties and the flow; [WALKTHROUGH.md](./WALKTHROUGH.md) steps through the code.
 

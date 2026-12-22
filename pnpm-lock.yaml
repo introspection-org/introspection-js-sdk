@@ -118,6 +118,9 @@ importers:
       '@introspection-sdk/aauth-resource':
         specifier: workspace:*
         version: link:../../packages/introspection-aauth-resource
+      '@introspection-sdk/browser-agent':
+        specifier: workspace:*
+        version: link:../../packages/introspection-browser-agent
       '@introspection-sdk/introspection-node':
         specifier: workspace:*
         version: link:../../packages/introspection-node

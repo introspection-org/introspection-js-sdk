@@ -77,6 +77,11 @@ const PARTY: Record<string, { name: string; mark: string; host?: string }> = {
   Acme: { name: "Acme", mark: "A" },
   "Booking provider": { name: "Booking provider", mark: "B" },
   Browserbase: { name: "Browserbase", mark: "W" },
+  Browser: {
+    name: "Browser",
+    mark: "C",
+    host: "Chromium, driven by @introspection-sdk/browser-agent",
+  },
 };
 
 const TOKEN =

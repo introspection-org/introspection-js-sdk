@@ -14,7 +14,7 @@ import {
 // and every prefix stays reachable on every host, so one public tunnel can carry
 // the booking provider and the Browserbase mock.
 const appHost = new URL(APP_URL).hostname;
-const prefixes = ["booking", "acme", "browserbase"];
+const prefixes = ["booking", "acme", "browserbase", "browser"];
 const hosts = [
   { host: new URL(BOOKING_ISSUER).hostname, prefix: "booking" },
   ...(PERSON_SERVER_MODE === "acme"

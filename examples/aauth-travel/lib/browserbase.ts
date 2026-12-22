@@ -8,13 +8,12 @@
  */
 import "server-only";
 
+import { CAPABILITIES, PROTOCOL_VERSION, TOOLS } from "./browserbase-recording";
 import {
-  CAPABILITIES,
-  PROTOCOL_VERSION,
-  RECORDED_SEARCHES,
-  TOOLS,
-} from "./browserbase-recording";
-import { flights } from "./world";
+  flightResults,
+  recordedExtraction,
+  searchedRoute,
+} from "./flight-results";
 
 type Session = { browser?: string; url?: string };
 type JsonRpc = {
@@ -29,45 +28,17 @@ const store = globalThis as unknown as {
 };
 const sessions = (store.__browserbaseSessions ??= new Map());
 
-const AIRLINES: Record<string, string> = { QF: "Qantas", UA: "United" };
-
 const text = (value: unknown) => ({
   content: [{ type: "text", text: JSON.stringify(value) }],
 });
 
-/** "Flights from SFO to SYD on 2026-10-18 one way economy" → its route. */
-function route(url: string): { from: string; to: string } | undefined {
-  const query = new URL(url).searchParams.get("q") ?? "";
-  const match = /from\s+([A-Z]{3})\s+to\s+([A-Z]{3})/i.exec(query);
-  return match
-    ? { from: match[1].toUpperCase(), to: match[2].toUpperCase() }
-    : undefined;
-}
-
-function clock(time: string): string {
-  const [h, m] = time.split(":").map(Number);
-  return `${((h + 11) % 12) + 1}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
-}
-
 /** The page for a search: recorded where we have one, else this provider's flights. */
 function extraction(url: string): string {
-  const searched = route(url);
+  const searched = searchedRoute(new URL(url).searchParams.get("q") ?? "");
   if (!searched) return "[]";
-  const recorded = RECORDED_SEARCHES.find(
-    (r) => r.from === searched.from && r.to === searched.to,
-  );
-  if (recorded) return recorded.extraction;
-  return JSON.stringify(
-    flights
-      .filter((f) => f.from === searched.from && f.to === searched.to)
-      .map((f) => ({
-        airline: AIRLINES[f.carrier] ?? f.carrier,
-        flight_numbers: null,
-        departure_time: clock(f.depart_time),
-        duration: `${Math.floor(f.block_minutes / 60)} hr ${f.block_minutes % 60} min`,
-        stops: f.stops ? `${f.stops} stop` : "Nonstop",
-        price: `$${Math.round(f.fares_cents.economy / 100).toLocaleString("en-US")}`,
-      })),
+  return (
+    recordedExtraction(searched.from, searched.to) ??
+    JSON.stringify(flightResults(searched.from, searched.to))
   );
 }
 

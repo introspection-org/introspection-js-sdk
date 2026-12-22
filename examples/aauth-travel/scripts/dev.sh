@@ -17,7 +17,8 @@
 #   1. the agent: a repository Introspection hosts, seeded from the public
 #      travel-agent recipe, and its runtime
 #   2. flight search: Browserbase's hosted MCP with BROWSERBASE_API_KEY set,
-#      otherwise this app's mock
+#      a real browser driven by @introspection-sdk/browser-agent with
+#      FLIGHT_SEARCH=browser, otherwise this app's mock
 #   3. the agent's application, the booking provider as an AAuth connector
 #      (introspection/booking.json) on its public host, and the runtime's
 #      BOOKING_API_URL variable naming that host for the recipe
@@ -30,6 +31,8 @@
 #   PERSON_SERVER        hosted (default): Introspection's hosted Person Server
 #                        speaks for Acme. acme: Acme's own, served by this app.
 #   BROWSERBASE_API_KEY  real flight searches through Browserbase's hosted MCP
+#   FLIGHT_SEARCH=browser  flight searches through our own browser-use client,
+#                        on the Chrome at BROWSER_CDP_URL (see README)
 #   FLIGHTSECTOR_DOMAIN  a domain in your Cloudflare account, for stable URLs
 #   FLIGHTSECTOR_HOST_PREFIX  prefixes those hosts, e.g. smoke- for an automated
 #                        run that must not take over a presenter's hosts
@@ -295,6 +298,18 @@ bind_flight_search() {
     mcp_url="https://mcp.browserbase.com/mcp"
     introspection bindings credentials create -r "$RUNTIME" --name BROWSERBASE_API_KEY \
       --from-env BROWSERBASE_API_KEY >/dev/null 2>&1 || true
+  elif [ "${FLIGHT_SEARCH:-}" = "browser" ]; then
+    # This server drives a browser, so it answers only the bearer the binding
+    # sends; the recipe keeps its server id and credential name.
+    local key
+    key="$(read_env BROWSER_SEARCH_KEY)"
+    if [ -z "$key" ]; then
+      key="$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+      upsert_env BROWSER_SEARCH_KEY "$key"
+    fi
+    mcp_url="$MOCK/browser/mcp"
+    printf '%s' "$key" | introspection bindings credentials create -r "$RUNTIME" \
+      --name BROWSERBASE_API_KEY --from-stdin >/dev/null 2>&1 || true
   else
     mcp_url="$MOCK/mcp"
     printf 'mock-browserbase-key' | introspection bindings credentials create -r "$RUNTIME" \

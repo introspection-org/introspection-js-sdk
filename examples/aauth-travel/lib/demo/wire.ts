@@ -12,6 +12,7 @@ export type Party =
   | "Acme"
   | "Booking provider"
   | "Browserbase"
+  | "Browser"
   | "Dana"
   | "Sam"
   | "Tools";
