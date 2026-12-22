@@ -1,5 +1,5 @@
 export { CdpConnection, resolveCdpUrl } from "./cdp.js";
-export type { CdpConnectOptions, CdpEvent } from "./cdp.js";
+export type { CdpConnectOptions, CdpError, CdpEvent } from "./cdp.js";
 export { PAGE_SCRIPT, PAGE_SCRIPT_VERSION } from "./page-script.js";
 export { BrowserSession, hostAllowed } from "./session.js";
 export type { BrowserSessionOptions } from "./session.js";

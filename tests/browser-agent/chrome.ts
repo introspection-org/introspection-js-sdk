@@ -97,7 +97,7 @@ export async function launchChrome(binary: string): Promise<LaunchedChrome> {
   };
 }
 
-export const FIXTURE_HTML = `<!doctype html>
+const FIXTURE_HTML = `<!doctype html>
 <html><head><title>Stays</title>
 <style>body{margin:0;font:16px sans-serif} .spacer{height:1400px}
 #overlay{position:fixed;left:0;top:0;width:100%;height:60px;background:#fff;z-index:10}

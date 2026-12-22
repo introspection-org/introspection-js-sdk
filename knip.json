@@ -21,7 +21,7 @@
       "vitest": {
         "config": ["vitest.config.ts"]
       },
-      "entry": ["fixtures/*.mjs"],
+      "entry": ["fixtures/*.mjs", "browser-agent/capture-*.mjs"],
       "project": ["**/*.{ts,mjs}"]
     },
     "examples": {

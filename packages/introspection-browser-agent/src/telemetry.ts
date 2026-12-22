@@ -53,18 +53,10 @@ const TRACER_NAME = "@introspection-sdk/browser-agent";
 export const USAGE_MISSING = "introspection.usage.missing";
 
 function serverAttributes(url: string | undefined): Attributes {
-  if (!url) return {};
-  try {
-    const parsed = new URL(url);
-    const port = parsed.port
-      ? Number(parsed.port)
-      : parsed.protocol === "http:"
-        ? 80
-        : 443;
-    return { "server.address": parsed.hostname, "server.port": port };
-  } catch {
-    return {};
-  }
+  const parsed = url ? URL.parse(url) : null;
+  if (!parsed) return {};
+  const port = Number(parsed.port) || (parsed.protocol === "http:" ? 80 : 443);
+  return { "server.address": parsed.hostname, "server.port": port };
 }
 
 function usageAttributes(usage: ModelUsage): Attributes {
@@ -78,15 +70,13 @@ function usageAttributes(usage: ModelUsage): Attributes {
     attributes[GenAi.USAGE_INPUT_TOKENS] = input;
   if (usage.outputTokens !== undefined)
     attributes[GenAi.USAGE_OUTPUT_TOKENS] = usage.outputTokens;
-  if (usage.cacheReadInputTokens)
-    attributes[GenAi.USAGE_CACHE_READ_INPUT_TOKENS] =
-      usage.cacheReadInputTokens;
-  if (usage.cacheCreationInputTokens)
-    attributes[GenAi.USAGE_CACHE_CREATION_INPUT_TOKENS] =
-      usage.cacheCreationInputTokens;
-  if (usage.responseModel)
-    attributes[GenAi.RESPONSE_MODEL] = usage.responseModel;
-  if (usage.responseId) attributes[GenAi.RESPONSE_ID] = usage.responseId;
+  const optional = [
+    [GenAi.USAGE_CACHE_READ_INPUT_TOKENS, usage.cacheReadInputTokens],
+    [GenAi.USAGE_CACHE_CREATION_INPUT_TOKENS, usage.cacheCreationInputTokens],
+    [GenAi.RESPONSE_MODEL, usage.responseModel],
+    [GenAi.RESPONSE_ID, usage.responseId],
+  ] as const;
+  for (const [key, value] of optional) if (value) attributes[key] = value;
   return attributes;
 }
 
