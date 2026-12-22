@@ -2,6 +2,11 @@
   "name": "@introspection-sdk/browser-agent",
   "version": "0.0.0",
   "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/introspection-org/introspection-js-sdk.git",
+    "directory": "packages/introspection-browser-agent"
+  },
   "description": "Drive any CDP browser with guarded, text-first actions and pluggable models (Jev, Claude, OpenAI-compatible)",
   "engines": {
     "node": ">=22"
@@ -24,18 +29,19 @@
     "check-types": "tsc --noEmit",
     "build": "rm -rf dist && tsc && node scripts/emit-page-script.mjs",
     "prepare": "rm -rf dist && tsc && node scripts/emit-page-script.mjs",
-    "clean": "rm -rf dist"
+    "clean": "rm -rf dist",
+    "check:package": "publint --strict && attw --pack . --profile esm-only --exclude-entrypoints ./browser.v1.js"
   },
   "dependencies": {
     "@introspection-sdk/types": "workspace:*",
-    "@opentelemetry/api": "^1.9.1",
+    "@opentelemetry/api": "^1.10.0",
     "@typesafe-ai/sdk": "^0.6.0"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "^22.20.3",
+    "@types/node": "^22.20.7",
     "eslint": "^9.39.5",
-    "typescript": "5.9.3"
+    "typescript": "6.0.3"
   }
 }

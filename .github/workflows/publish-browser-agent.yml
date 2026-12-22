@@ -1,17 +1,21 @@
 name: Publish browser-agent to npm
 
-# @introspection-sdk/browser-agent releases on its own cadence: release-please
-# owns its version (packages/introspection-browser-agent in
-# release-please-config.json) and tags browser-agent-vX.Y.Z when its release PR
-# merges. publish.yml skips it.
+run-name: "Publish ${{ inputs.tag || github.ref_name }}"
 
-run-name: "Publish ${{ github.ref_name }}"
-
+# @introspection-sdk/browser-agent releases on its own version: release-please
+# owns it (packages/introspection-browser-agent in release-please-config.json)
+# and tags browser-agent-vX.Y.Z when its release PR merges. publish.yml skips
+# it. npm trusts this workflow for the package.
 on:
   push:
     tags:
       - "browser-agent-v*"
   workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to publish, e.g. browser-agent-v0.1.0"
+        required: true
+        type: string
 
 concurrency:
   group: release-publish-browser-agent
@@ -23,14 +27,16 @@ permissions:
 
 jobs:
   publish:
-    name: Publish @introspection-sdk/browser-agent
+    name: Publish ${{ inputs.tag || github.ref_name }} to npm
     runs-on: ubuntu-latest
     environment: publish
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Install pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v6
 
       - name: Set up Node.js
         uses: actions/setup-node@v7
@@ -39,15 +45,21 @@ jobs:
           cache: "pnpm"
           registry-url: "https://registry.npmjs.org"
 
+      # npm trusted publishing (OIDC) needs npm 11.5.1 or later, and Node 22
+      # ships npm 10. pnpm publish hands each packed tarball to the npm on PATH.
+      - name: Upgrade npm for trusted publishing
+        run: npm install -g npm@11
+
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Check the tag matches package.json
-        if: github.event_name == 'push'
+      - name: The tag names the package's version
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
         run: |
-          VERSION="$(jq -r .version packages/introspection-browser-agent/package.json)"
-          if [ "browser-agent-v${VERSION}" != "${GITHUB_REF_NAME}" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} does not match package.json ${VERSION}"
+          VERSION=$(jq -r .version packages/introspection-browser-agent/package.json)
+          if [ "${TAG}" != "browser-agent-v${VERSION}" ]; then
+            echo "::error::${TAG} does not name @introspection-sdk/browser-agent's version ${VERSION}"
             exit 1
           fi
 
@@ -57,7 +69,7 @@ jobs:
       - name: Run tests
         run: pnpm test:replay
 
+      # No NODE_AUTH_TOKEN: an _authToken in .npmrc takes precedence over OIDC
+      # and would bypass the trusted publisher.
       - name: Publish to npm
         run: pnpm --filter @introspection-sdk/browser-agent publish --access public --provenance --no-git-checks
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
