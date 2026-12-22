@@ -136,7 +136,7 @@ describe("JevDriver on a real Wikipedia trajectory (recorded)", () => {
         text: d.text,
         keys: d.keys,
       }).toEqual(step.decision);
-      await expectCounted("generate_content");
+      await expectCounted("decide");
     },
   );
 

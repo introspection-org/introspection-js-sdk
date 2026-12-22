@@ -109,7 +109,7 @@ describe("JevDriver spans (recorded)", () => {
     const [span] = await spans();
     expect(span!.name).toBe(`${JEV_OPERATION} jev-latest`);
     expect(span!.attributes).toMatchObject({
-      "gen_ai.operation.name": "generate_content",
+      "gen_ai.operation.name": "decide",
       "gen_ai.provider.name": "typesafe",
       "gen_ai.request.model": "jev-latest",
       "server.address": "api.typesafe.ai",

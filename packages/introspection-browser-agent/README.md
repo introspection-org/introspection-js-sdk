@@ -140,7 +140,7 @@ browser steps are counted and billed like any other model usage:
 
 | Driver                   | Span                                            | Usage recorded                                                              |
 | ------------------------ | ----------------------------------------------- | --------------------------------------------------------------------------- |
-| `JevDriver`              | `generate_content {model}`, provider `typesafe` | input and output tokens, and the Jev version that answered                  |
+| `JevDriver`              | `decide {model}`, provider `typesafe`           | input and output tokens, and the Jev version that answered                  |
 | `ClaudeDriver`           | `chat {model}`, provider `anthropic`            | input tokens (cache reads and writes included), output tokens, cache counts |
 | `OpenAICompatibleDriver` | `chat {model}`, provider `openai` or `provider` | input tokens (cached included once), output tokens, cached count            |
 

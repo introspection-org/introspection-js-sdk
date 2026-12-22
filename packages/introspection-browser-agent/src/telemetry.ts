@@ -25,7 +25,7 @@ export interface DriverTelemetry {
 }
 
 export interface ModelCall {
-  /** `gen_ai.operation.name`: `chat`, or `generate_content` for Jev. */
+  /** `gen_ai.operation.name`: `chat`, or `decide` for Jev, as the platform bills it. */
   operation: string;
   /** `gen_ai.provider.name`. */
   provider: string;

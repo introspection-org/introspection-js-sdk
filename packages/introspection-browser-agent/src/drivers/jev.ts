@@ -34,7 +34,7 @@ export interface JevDriverOptions {
   slots?: Record<string, string>;
   /** Offer Jev `PRESS_ENTER` and `PRESS_ESCAPE`. Default true. */
   press?: boolean;
-  /** Each request is a `generate_content` span with its usage; `false` disables. */
+  /** Each request is a `decide` span with its usage; `false` disables. */
   telemetry?: DriverTelemetry | false;
   fetch?: typeof fetch;
   /** First retry backoff for throttled or failed requests. Default 500ms, doubling. */
@@ -109,7 +109,7 @@ const OPERATIONS: Record<
  * Jev scores a decision rather than holding a conversation, so its spans are
  * not `chat`; the platform's billing feed counts this operation separately.
  */
-export const JEV_OPERATION = "generate_content";
+export const JEV_OPERATION = "decide";
 
 interface JevResponse {
   model?: string;
