@@ -40,6 +40,7 @@ describe("BrowsersApi", () => {
       method: "GET",
       path: "/v1/browsers",
       query: { status: "ready", limit: 5 },
+      schema: "Paginated<Browser>",
     });
     expect(out).toEqual([BROWSER]);
   });
@@ -57,12 +58,14 @@ describe("BrowsersApi", () => {
       method: "POST",
       path: "/v1/browsers",
       body: { allowed_domains: ["app.example.com"], profile: "work" },
+      schema: "Browser",
     });
     await api.create();
     expect(http.request).toHaveBeenLastCalledWith({
       method: "POST",
       path: "/v1/browsers",
       body: {},
+      schema: "Browser",
     });
   });
 
@@ -73,11 +76,13 @@ describe("BrowsersApi", () => {
     expect(http.request).toHaveBeenLastCalledWith({
       method: "GET",
       path: "/v1/browsers/b%2F1",
+      schema: "Browser",
     });
     await api.update("b-1", { timeout_seconds: 900 });
     expect(http.request).toHaveBeenLastCalledWith({
       method: "PATCH",
       path: "/v1/browsers/b-1",
+      schema: "Browser",
       body: { timeout_seconds: 900 },
     });
     await api.delete("b-1");

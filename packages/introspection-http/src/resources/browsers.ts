@@ -3,9 +3,8 @@ import type {
   BrowserCreateParams,
   BrowserListParams,
   BrowserUpdateParams,
-  Paginated,
 } from "@introspection-sdk/types";
-import { Paginator, cursorPaginate } from "../pagination.js";
+import { CollectionClient } from "./collection.js";
 import type { ResourceHttpClient } from "./types.js";
 
 /**
@@ -16,50 +15,25 @@ import type { ResourceHttpClient } from "./types.js";
  * `@introspection-sdk/browser-agent`. `delete` releases the browser and, when
  * it was created with `persist_profile`, writes its state back to the profile.
  */
-export class BrowsersClient {
-  constructor(private readonly http: ResourceHttpClient) {}
-
-  /** `await` for the first page, or `for await` to stream every browser. */
-  list(params?: BrowserListParams): Paginator<Browser> {
-    return cursorPaginate(
-      (next) =>
-        this.http.request<Paginated<Browser>>({
-          method: "GET",
-          path: "/v1/browsers",
-          query: { ...params, next } as Record<string, unknown>,
-        }),
-      params?.next,
-    );
+export class BrowsersClient extends CollectionClient<
+  Browser,
+  BrowserCreateParams,
+  BrowserListParams
+> {
+  constructor(http: ResourceHttpClient) {
+    super(http, "/v1/browsers", "Browser", "Paginated<Browser>");
   }
 
-  create(body: BrowserCreateParams = {}): Promise<Browser> {
-    return this.http.request<Browser>({
-      method: "POST",
-      path: "/v1/browsers",
-      body,
-    });
-  }
-
-  get(browserId: string): Promise<Browser> {
-    return this.http.request<Browser>({
-      method: "GET",
-      path: `/v1/browsers/${encodeURIComponent(browserId)}`,
-    });
+  override create(body: BrowserCreateParams = {}): Promise<Browser> {
+    return super.create(body);
   }
 
   update(browserId: string, body: BrowserUpdateParams): Promise<Browser> {
     return this.http.request<Browser>({
       method: "PATCH",
-      path: `/v1/browsers/${encodeURIComponent(browserId)}`,
+      path: this.itemPath(browserId),
+      schema: "Browser",
       body,
-    });
-  }
-
-  delete(browserId: string): Promise<void> {
-    return this.http.request<void>({
-      method: "DELETE",
-      path: `/v1/browsers/${encodeURIComponent(browserId)}`,
-      expect: "empty",
     });
   }
 }
