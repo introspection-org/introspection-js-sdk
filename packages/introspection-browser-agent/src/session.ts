@@ -51,11 +51,17 @@ export function hostAllowed(url: string, allowedDomains?: string[]): boolean {
   } catch {
     return false;
   }
-  return allowedDomains.some((pattern) =>
-    pattern.startsWith("*.")
-      ? host === pattern.slice(2) || host.endsWith(pattern.slice(1))
-      : host === pattern,
-  );
+  const normal = (name: string) => name.trim().toLowerCase().replace(/\.$/, "");
+  host = normal(host);
+  // `*.example.com` admits subdomains only, as the platform's egress and the
+  // Recipes `pi.browser` declaration read it.
+  return allowedDomains
+    .map(normal)
+    .some((pattern) =>
+      pattern.startsWith("*.")
+        ? host.endsWith(pattern.slice(1))
+        : host === pattern,
+    );
 }
 
 /**

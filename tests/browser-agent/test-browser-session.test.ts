@@ -28,13 +28,18 @@ describe("hostAllowed", () => {
     expect(hostAllowed("https://anything.test/x")).toBe(true);
     expect(hostAllowed("https://anything.test/x", [])).toBe(true);
   });
-  it("matches exact hosts and wildcard subdomains, including the apex", () => {
+  it("matches exact hosts and wildcard subdomains, never the apex", () => {
     const allowed = ["app.example.com", "*.shop.test"];
     expect(hostAllowed("https://app.example.com/a", allowed)).toBe(true);
     expect(hostAllowed("https://other.example.com/a", allowed)).toBe(false);
-    expect(hostAllowed("https://shop.test/", allowed)).toBe(true);
+    expect(hostAllowed("https://shop.test/", allowed)).toBe(false);
     expect(hostAllowed("https://eu.shop.test/", allowed)).toBe(true);
     expect(hostAllowed("https://evilshop.test/", allowed)).toBe(false);
+  });
+  it("ignores case, surrounding whitespace and a trailing dot", () => {
+    expect(
+      hostAllowed("https://APP.example.com./a", [" App.Example.COM "]),
+    ).toBe(true);
   });
   it("rejects a malformed URL", () => {
     expect(hostAllowed("not a url", ["a.test"])).toBe(false);
