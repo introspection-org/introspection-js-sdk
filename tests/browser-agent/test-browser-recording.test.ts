@@ -1,0 +1,273 @@
+// Recording on real Chromium: what is captured, what never leaves the page,
+// and that what comes out plays back in rrweb's own player.
+import { readFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { gunzipSync } from "node:zlib";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  BrowserSession,
+  CdpConnection,
+  type RecordingChunk,
+  type RecordingLine,
+  type RecordingOptions,
+} from "@introspection-sdk/browser-agent";
+import { findChrome, launchChrome, type LaunchedChrome } from "./chrome";
+
+const chrome = findChrome();
+const META = 4;
+const SNAPSHOT = 2;
+
+const page = (
+  name: string,
+) => `<!doctype html><html><head><title>${name}</title>
+</head><body><h1>${name}</h1><input aria-label="Search"><input type="password" aria-label="Password">
+<button>Add row</button><a href="/two">Next page</a><a href="/popup" target="_blank">Open popup</a>
+<ul id="rows"></ul><p id="seen"></p><script src="/app.js"></script></body></html>`;
+
+const APP = `document.querySelector("button").onclick = () => {
+  const row = document.createElement("li");
+  row.textContent = "row added";
+  document.getElementById("rows").append(row);
+};
+document.getElementById("seen").textContent =
+  "recorder visible: " + Object.getOwnPropertyNames(window).some((n) => /introspectionRecord|rrweb/i.test(n));`;
+
+const linesOf = (chunks: RecordingChunk[]): RecordingLine[] =>
+  chunks.flatMap((c) =>
+    gunzipSync(c.data)
+      .toString()
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as RecordingLine),
+  );
+
+describe.skipIf(!chrome)("recording on Chromium", () => {
+  let browser: LaunchedChrome;
+  let server: Server;
+  let url: string;
+  let session: BrowserSession;
+  let chunks: RecordingChunk[];
+  let errors: Error[];
+
+  const start = (options: Partial<RecordingOptions> = {}) =>
+    session.record({
+      onChunk: async (chunk) => {
+        chunks.push(chunk);
+      },
+      onError: (err) => errors.push(err),
+      ...options,
+    });
+  const element = async (name: string) =>
+    (await session.observe()).elements.find((e) => e.name === name)!.element;
+  const click = async (name: string) =>
+    session.act({ element: await element(name), action: "click" });
+  const until = async (done: () => boolean) => {
+    for (let i = 0; i < 100 && !done(); i++)
+      await new Promise((r) => setTimeout(r, 50));
+    expect(done()).toBe(true);
+  };
+
+  beforeAll(async () => {
+    browser = await launchChrome(chrome!);
+    server = createServer((req, res) => {
+      if (req.url === "/app.js") {
+        res.setHeader("content-type", "text/javascript");
+        return res.end(APP);
+      }
+      res.setHeader("content-type", "text/html");
+      // A page this strict refuses an injected <script>.
+      res.setHeader(
+        "content-security-policy",
+        "default-src 'none'; script-src 'self'",
+      );
+      res.end(page(req.url === "/two" ? "Page two" : "Page one"));
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    const address = server.address();
+    url = `http://127.0.0.1:${typeof address === "object" ? address!.port : 0}/`;
+  });
+
+  afterAll(async () => {
+    session?.close();
+    await browser?.close();
+    await new Promise((r) => server.close(r));
+  });
+
+  beforeEach(async () => {
+    session?.close();
+    session = await BrowserSession.connect(browser.endpoint);
+    await session.navigate({ url });
+    chunks = [];
+    errors = [];
+  });
+
+  it("captures the open page, its changes and the pages after it", async () => {
+    const recording = await start();
+    await click("Add row");
+    await click("Next page");
+    await session.observe();
+    await recording.stop();
+
+    const lines = linesOf(chunks);
+    const text = JSON.stringify(lines);
+    expect(text).toContain("row added");
+    expect(text).toContain("Page two");
+    expect(text).toContain("recorder visible: false");
+    expect(lines.filter((l) => l.event.type === SNAPSHOT)).toHaveLength(2);
+    expect(errors).toEqual([]);
+  });
+
+  it("never sends what is typed", async () => {
+    const recording = await start();
+    for (const [name, text] of [
+      ["Search", "private-query"],
+      ["Password", "hunter2"],
+    ] as const)
+      await session.act({
+        element: await element(name),
+        action: "type",
+        text,
+      });
+    await recording.stop();
+
+    const text = JSON.stringify(linesOf(chunks));
+    expect(text).toContain("*".repeat("private-query".length));
+    expect(text).not.toContain("private-query");
+    expect(text).not.toContain("hunter2");
+  });
+
+  it("masks page text when asked", async () => {
+    const recording = await start({ maskText: true });
+    await click("Add row");
+    await recording.stop();
+    const text = JSON.stringify(linesOf(chunks));
+    expect(text).not.toContain("row added");
+    expect(text).not.toContain("Add row");
+  });
+
+  it("records a tab the page opens, as its own stream", async () => {
+    const known = new Set((await session.tabList()).map((t) => t.tab_id));
+    const recording = await start({ flushMs: 50 });
+    await click("Open popup");
+    const popupSnapshots = () =>
+      linesOf(chunks).filter(
+        (l) => l.event.type === SNAPSHOT && !known.has(l.tab_id),
+      );
+    await until(() => popupSnapshots().length > 0);
+    await recording.stop();
+    expect(JSON.stringify(popupSnapshots())).toContain("Page one");
+  });
+
+  it("hands over chunks on a timer, without the agent acting", async () => {
+    const recording = await start({ flushMs: 50 });
+    await until(() => chunks.length > 0);
+    const before = chunks.length;
+    await click("Add row");
+    await until(() => chunks.length > before);
+    await recording.stop();
+    expect(chunks.map((c) => c.seq)).toEqual(chunks.map((_, i) => i));
+  });
+
+  it("snapshots again after losing a chunk, so the rest still plays", async () => {
+    let failures = 0;
+    const recording = await start({
+      flushMs: 50,
+      onChunk: async (chunk) => {
+        if (failures++ === 0) throw new Error("upload failed");
+        chunks.push(chunk);
+      },
+    });
+    await until(() => chunks.length > 0);
+    await recording.stop();
+    expect(errors.map((e) => e.message)).toEqual([
+      "recording chunk 0 was lost",
+    ]);
+    expect(chunks[0]!.seq).toBe(1);
+    const current = (await session.tabList()).find((t) => t.active)!.tab_id;
+    const types = linesOf(chunks)
+      .filter((l) => l.tab_id === current)
+      .map((l) => l.event.type);
+    const resumed = types.slice(types.indexOf(META));
+    expect(resumed.find((type) => type !== META)).toBe(SNAPSHOT);
+  });
+
+  it("drops events rather than grow past its buffer, and says so", async () => {
+    const recording = await start({ maxBufferBytes: 10 });
+    await until(() => errors.length > 0);
+    await click("Add row");
+    await recording.stop();
+    expect(chunks).toEqual([]);
+    expect(errors[0]!.message).toMatch(/buffer full/);
+  });
+
+  it("stops capturing once stopped, and can start again", async () => {
+    await (await start()).stop();
+    const before = chunks.length;
+    await click("Add row");
+    expect(chunks).toHaveLength(before);
+    const again = await start();
+    await again.stop();
+    expect(
+      linesOf(chunks.slice(before)).some((l) => l.event.type === SNAPSHOT),
+    ).toBe(true);
+  });
+
+  it("leaves nothing running when stopped before the page has loaded", async () => {
+    await session.navigate({ url: "about:blank" });
+    const loading = session.navigate({ url });
+    await (await start()).stop();
+    await loading;
+    const before = chunks.length;
+    const again = await start();
+    await click("Add row");
+    await again.stop();
+    expect(JSON.stringify(linesOf(chunks.slice(before)))).toContain(
+      "row added",
+    );
+  });
+
+  it("plays back in rrweb's player", async () => {
+    const recording = await start();
+    await click("Add row");
+    await recording.stop();
+    const events = linesOf(chunks).map((l) => l.event);
+
+    const player = readFileSync(
+      join(
+        dirname(createRequire(import.meta.url).resolve("rrweb")),
+        "../umd/rrweb.min.js",
+      ),
+      "utf8",
+    );
+    const cdp = await CdpConnection.connect(browser.endpoint);
+    const { targetId } = await cdp.send<{ targetId: string }>(
+      "Target.createTarget",
+      { url: "about:blank" },
+    );
+    const { sessionId } = await cdp.send<{ sessionId: string }>(
+      "Target.attachToTarget",
+      { targetId, flatten: true },
+    );
+    await cdp.send("Runtime.evaluate", { expression: player }, sessionId);
+    const { result } = await cdp.send<{ result: { value: string } }>(
+      "Runtime.evaluate",
+      {
+        awaitPromise: true,
+        returnByValue: true,
+        expression: `(async () => {
+          const p = new rrweb.Replayer(${JSON.stringify(events)}, { speed: 8 });
+          await new Promise((r) => { p.on("finish", r); p.play(); });
+          await new Promise((r) => setTimeout(r, 200));
+          return p.iframe.contentDocument.body.innerText;
+        })()`,
+      },
+      sessionId,
+    );
+    await cdp.send("Target.closeTarget", { targetId });
+    cdp.close();
+    expect(result.value).toContain("Page one");
+    expect(result.value).toContain("row added");
+  });
+});

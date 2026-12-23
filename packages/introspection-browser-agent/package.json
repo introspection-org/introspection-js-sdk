@@ -35,6 +35,7 @@
   "dependencies": {
     "@introspection-sdk/types": "workspace:*",
     "@opentelemetry/api": "^1.10.0",
+    "@rrweb/record": "^2.4.1",
     "@typesafe-ai/sdk": "^0.6.0"
   },
   "devDependencies": {

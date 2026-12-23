@@ -1,0 +1,267 @@
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { promisify } from "node:util";
+import { gzip } from "node:zlib";
+import type { CdpConnection, CdpEvent } from "./cdp.js";
+
+const compress = promisify(gzip);
+
+const WORLD = "introspection-recording";
+const BINDING = "__introspectionRecord";
+/** rrweb's event type that opens a page or a fresh snapshot. */
+const META = 4;
+
+/** One change to a page, in rrweb's own format. */
+export interface RecordedEvent {
+  type: number;
+  timestamp: number;
+  data: unknown;
+}
+
+/** One line of a chunk. A tab is its own rrweb stream. */
+export interface RecordingLine {
+  tab_id: string;
+  event: RecordedEvent;
+}
+
+export interface RecordingChunk {
+  /**
+   * From 0, in capture order. A missing number is a lost chunk: skip each
+   * tab's events after it up to that tab's next meta event (rrweb type 4).
+   */
+  seq: number;
+  started_at: number;
+  ended_at: number;
+  events: number;
+  /** Gzipped JSON lines, one `RecordingLine` each. */
+  data: Uint8Array;
+}
+
+export interface RecordingOptions {
+  /** Stores one chunk. Called one at a time, in order; rejecting loses it. */
+  onChunk(chunk: RecordingChunk): Promise<void>;
+  /** Told of every chunk lost and every page that could not be recorded. */
+  onError(error: Error): void;
+  /** How often a chunk is handed over. Default 10 seconds. */
+  flushMs?: number;
+  /** Most uncompressed text held in memory before events are dropped. Default 16 MiB. */
+  maxBufferBytes?: number;
+  /** Replaces page text with asterisks too. Input values always are. */
+  maskText?: boolean;
+}
+
+export interface Recording {
+  /** Stops capturing and hands over what is left. */
+  stop(): Promise<void>;
+}
+
+export interface RecordedTab {
+  targetId: string;
+  sessionId: string;
+}
+
+interface TabState extends RecordedTab {
+  /** The injected script, to remove when recording stops. */
+  script?: string;
+  /** Events were lost, so the rest are unplayable until a fresh snapshot. */
+  broken: boolean;
+}
+
+let recorderSource: Promise<string> | undefined;
+
+function loadRecorder(): Promise<string> {
+  recorderSource ??= readFile(
+    join(
+      dirname(createRequire(import.meta.url).resolve("@rrweb/record")),
+      "../umd/record.min.js",
+    ),
+    "utf8",
+  );
+  return recorderSource;
+}
+
+function pageRecorder(source: string, maskText: boolean): string {
+  const options = JSON.stringify({
+    maskAllInputs: true,
+    ...(maskText ? { maskTextSelector: "*" } : {}),
+  });
+  return `(() => {
+  if (window !== window.top || globalThis.__introspectionRecorder) return;
+  ${source};
+  const { record } = globalThis.rrwebRecord;
+  const send = globalThis.${BINDING};
+  const stop = record({ ...${options}, emit: (e) => send(JSON.stringify(e)) });
+  globalThis.__introspectionRecorder = {
+    stop: () => {
+      stop();
+      delete globalThis.__introspectionRecorder;
+    },
+    snapshot: () => record.takeFullSnapshot(true),
+  };
+})()`;
+}
+
+/**
+ * Records what a browser's pages show, by running rrweb in each tab and
+ * reading its events over CDP. rrweb runs in its own JavaScript world, so the
+ * page can neither call the binding nor see that it is there.
+ */
+export class Recorder implements Recording {
+  private lines: string[] = [];
+  private times: number[] = [];
+  /** Bytes held, of which `delivering` are in a chunk being stored. */
+  private buffered = 0;
+  private delivering = 0;
+  private seq = 0;
+  private stopped = false;
+  private delivery: Promise<void> = Promise.resolve();
+  private readonly tabs = new Map<string, TabState>();
+  private readonly timer: NodeJS.Timeout;
+  private readonly off: () => void;
+
+  private constructor(
+    private readonly cdp: CdpConnection,
+    private readonly script: string,
+    private readonly options: RecordingOptions,
+  ) {
+    this.off = cdp.on((event) => this.onCdpEvent(event));
+    this.timer = setInterval(() => this.flush(), options.flushMs ?? 10_000);
+    this.timer.unref();
+  }
+
+  static async create(
+    cdp: CdpConnection,
+    options: RecordingOptions,
+  ): Promise<Recorder> {
+    const source = await loadRecorder();
+    return new Recorder(
+      cdp,
+      pageRecorder(source, options.maskText ?? false),
+      options,
+    );
+  }
+
+  /** Records `tab` from now on, its current page included. */
+  async add(tab: RecordedTab): Promise<void> {
+    if (this.stopped) return;
+    const state: TabState = { ...tab, broken: false };
+    this.tabs.set(tab.sessionId, state);
+    await this.cdp.send(
+      "Runtime.addBinding",
+      { name: BINDING, executionContextName: WORLD },
+      tab.sessionId,
+    );
+    const { identifier } = await this.cdp.send<{ identifier: string }>(
+      "Page.addScriptToEvaluateOnNewDocument",
+      { source: this.script, worldName: WORLD, runImmediately: true },
+      tab.sessionId,
+    );
+    state.script = identifier;
+  }
+
+  async stop(): Promise<void> {
+    if (this.stopped) return this.delivery;
+    this.stopped = true;
+    clearInterval(this.timer);
+    await Promise.all(
+      [...this.tabs.values()].map(async (tab) => {
+        // A tab that closed or crashed has nothing left to stop.
+        await this.cdp
+          .send(
+            "Page.removeScriptToEvaluateOnNewDocument",
+            { identifier: tab.script },
+            tab.sessionId,
+          )
+          .catch(() => undefined);
+        await this.inPage(tab, "stop").catch(() => undefined);
+      }),
+    );
+    this.off();
+    this.flush();
+    await this.delivery;
+  }
+
+  private onCdpEvent({ method, params, sessionId }: CdpEvent): void {
+    if (method !== "Runtime.bindingCalled" || params.name !== BINDING) return;
+    const tab = this.tabs.get(sessionId ?? "");
+    if (!tab) return;
+    const payload = params.payload as string;
+    const { type, timestamp } = JSON.parse(payload) as RecordedEvent;
+    // A new page starts with its own snapshot, so it plays without the old one.
+    if (type === META) tab.broken = false;
+    if (tab.broken) return;
+    const limit = this.options.maxBufferBytes ?? 16 * 1024 * 1024;
+    if (this.buffered + payload.length > limit) {
+      tab.broken = true;
+      this.options.onError(
+        new Error(`recording buffer full; tab ${tab.targetId} has a gap`),
+      );
+      return;
+    }
+    this.lines.push(
+      `{"tab_id":${JSON.stringify(tab.targetId)},"event":${payload}}`,
+    );
+    this.times.push(timestamp);
+    this.buffered += payload.length;
+  }
+
+  private flush(): void {
+    if (this.lines.length === 0) return;
+    const { lines, times, buffered: pending } = this;
+    const bytes = pending - this.delivering;
+    this.lines = [];
+    this.times = [];
+    this.delivering += bytes;
+    const seq = this.seq++;
+    this.delivery = this.delivery.then(async () => {
+      try {
+        await this.options.onChunk({
+          seq,
+          started_at: times[0]!,
+          ended_at: times.at(-1)!,
+          events: lines.length,
+          data: await compress(lines.join("\n") + "\n"),
+        });
+      } catch (err) {
+        for (const tab of this.tabs.values()) tab.broken = true;
+        this.options.onError(
+          new Error(`recording chunk ${seq} was lost`, { cause: err }),
+        );
+      }
+      this.buffered -= bytes;
+      this.delivering -= bytes;
+      if (!this.stopped) await this.mend();
+    });
+  }
+
+  /** Starts each broken tab's stream again from a snapshot of its page. */
+  private async mend(): Promise<void> {
+    for (const tab of this.tabs.values()) {
+      // Failing means the page went away; its next one snapshots itself.
+      if (tab.broken) await this.inPage(tab, "snapshot").catch(() => undefined);
+    }
+  }
+
+  private async inPage(tab: TabState, fn: "stop" | "snapshot"): Promise<void> {
+    const { frameTree } = await this.cdp.send<{
+      frameTree: { frame: { id: string } };
+    }>("Page.getFrameTree", {}, tab.sessionId);
+    // Asking for a world that exists returns it, with its current context.
+    const { executionContextId } = await this.cdp.send<{
+      executionContextId: number;
+    }>(
+      "Page.createIsolatedWorld",
+      { frameId: frameTree.frame.id, worldName: WORLD },
+      tab.sessionId,
+    );
+    await this.cdp.send(
+      "Runtime.evaluate",
+      {
+        expression: `globalThis.__introspectionRecorder?.${fn}()`,
+        contextId: executionContextId,
+      },
+      tab.sessionId,
+    );
+  }
+}

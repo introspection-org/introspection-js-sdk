@@ -5,6 +5,13 @@ export { BrowserSession, hostAllowed } from "./session.js";
 export type { BrowserSessionOptions } from "./session.js";
 export { MAX_PRESS_KEYS, NAMED_KEYS, parseChord } from "./keys.js";
 export type { KeyChord, KeyDefinition } from "./keys.js";
+export type {
+  RecordedEvent,
+  Recording,
+  RecordingChunk,
+  RecordingLine,
+  RecordingOptions,
+} from "./recording.js";
 export { renderTable } from "./table.js";
 export { traceModelCall, USAGE_MISSING } from "./telemetry.js";
 export type { DriverTelemetry, ModelCall, ModelUsage } from "./telemetry.js";
