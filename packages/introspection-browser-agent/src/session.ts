@@ -582,6 +582,12 @@ export class BrowserSession {
     const tab: Tab = { targetId, sessionId, url: "", title: "" };
     this.tabs.set(targetId, tab);
     await this.cdp.send("Page.enable", {}, sessionId);
+    // Where the tab already is: only navigations from here on are reported.
+    const { targetInfo } = await this.cdp.send<{
+      targetInfo: { url: string; title: string };
+    }>("Target.getTargetInfo", { targetId });
+    tab.url ||= targetInfo.url;
+    tab.title ||= targetInfo.title;
     await this.cdp.send("Runtime.enable", {}, sessionId);
     // Keeps frames and menus rendering in a tab that is not in front, as the
     // agent's tab often is not in someone's own Chrome.
