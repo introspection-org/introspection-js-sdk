@@ -24,6 +24,7 @@ export * from "./annotations.js";
 export * from "./tags.js";
 export * from "./transcript.js";
 export * from "./errors.js";
+export * from "./live-view.js";
 
 /**
  * Advanced options for configuration and testing.

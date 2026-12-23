@@ -1,0 +1,228 @@
+import { readFileSync } from "node:fs";
+import { createServer, type Server } from "node:http";
+import { fileURLToPath } from "node:url";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { LiveViewOutput } from "@introspection-sdk/types";
+import {
+  captureState,
+  CdpConnection,
+  openLiveView,
+  type LiveView,
+} from "@introspection-sdk/browser-agent";
+import { findChrome, launchChrome, type LaunchedChrome } from "./chrome";
+
+const chrome = findChrome();
+const COMPONENT = fileURLToPath(
+  new URL(
+    "../../packages/introspection-browser/dist/api/live-view.js",
+    import.meta.url,
+  ),
+);
+
+const STYLE =
+  "<style>body{margin:0;font:16px sans-serif}input,button{position:absolute;left:20px;width:300px;height:40px}</style>";
+const LOGIN = `<!doctype html><meta charset="utf-8"><title>Sign in</title>${STYLE}
+<form method="post" action="/login">
+<input name="email" style="top:20px"><input name="password" type="password" style="top:80px">
+<button style="top:140px">Sign in</button></form>
+<button style="top:200px" onclick="window.open('/sso','sso','width=400,height=300')">Single sign-on</button>`;
+const SSO = `<!doctype html><title>SSO</title>${STYLE}
+<button style="top:20px" onclick="document.cookie='sso=yes;path=/';window.close()">Allow</button>`;
+/** The customer's app: the component in a page, joined to the test by a binding. */
+const APP = `<!doctype html><title>App</title><style>body{margin:0}#view{width:800px;height:500px}</style>
+<div id="view"></div><script type="module">
+import { mountLiveView } from "/live-view.js";
+window.pages = [];
+mountLiveView(document.getElementById("view"), {
+  connection: {
+    send: (message) => window.toHost(JSON.stringify(message)),
+    onMessage: (listener) => { window.fromHost = (json) => listener(JSON.parse(json)); },
+  },
+  onPage: (url) => window.pages.push(url),
+});
+window.ready = true;</script>`;
+
+describe.skipIf(!chrome)("live view", { timeout: 60_000 }, () => {
+  let server: Server;
+  let origin: string;
+  let hosted: LaunchedChrome;
+  let person: LaunchedChrome;
+  let page: CdpConnection;
+  let tab: string;
+  let view: LiveView;
+  let posted = "";
+  const errors: Error[] = [];
+  let frames = 0;
+
+  const evaluate = async <T>(expression: string) =>
+    (
+      await page.send<{ result: { value: T } }>(
+        "Runtime.evaluate",
+        { expression, returnByValue: true },
+        tab,
+      )
+    ).result.value;
+  const click = async (x: number, y: number) => {
+    for (const type of ["mousePressed", "mouseReleased"])
+      await page.send(
+        "Input.dispatchMouseEvent",
+        { type, x, y, button: "left", clickCount: 1 },
+        tab,
+      );
+  };
+  const press = async (key: string) => {
+    const char = key.length === 1 ? { text: key } : {};
+    const code = { Tab: 9, Backspace: 8, Enter: 13 }[key] ?? 0;
+    await page.send(
+      "Input.dispatchKeyEvent",
+      {
+        type: "keyDown",
+        key,
+        code: key,
+        windowsVirtualKeyCode: code,
+        ...char,
+      },
+      tab,
+    );
+    await page.send(
+      "Input.dispatchKeyEvent",
+      { type: "keyUp", key, code: key, windowsVirtualKeyCode: code },
+      tab,
+    );
+  };
+  const type = async (text: string) => {
+    for (const char of text) await press(char);
+  };
+  const lastPage = () => evaluate<string>("window.pages.at(-1)");
+
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      res.setHeader("content-type", "text/html");
+      if (req.url === "/live-view.js") {
+        res.setHeader("content-type", "text/javascript");
+        res.end(readFileSync(COMPONENT));
+      } else if (req.method === "POST") {
+        req.on("data", (chunk: Buffer) => (posted += chunk.toString()));
+        req.on("end", () => {
+          res.writeHead(302, {
+            location: "/home",
+            "set-cookie": "session=signed-in; Path=/; HttpOnly",
+          });
+          res.end();
+        });
+      } else if (req.url === "/app") res.end(APP);
+      else if (req.url === "/sso") res.end(SSO);
+      else if (req.url === "/home") res.end("<title>Home</title>welcome");
+      else res.end(LOGIN);
+    });
+    await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
+    origin = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    [hosted, person] = await Promise.all([
+      launchChrome(chrome!),
+      launchChrome(chrome!),
+    ]);
+
+    page = await CdpConnection.connect(person.endpoint);
+    const { targetId } = await page.send<{ targetId: string }>(
+      "Target.createTarget",
+      { url: "about:blank" },
+    );
+    tab = (
+      await page.send<{ sessionId: string }>("Target.attachToTarget", {
+        targetId,
+        flatten: true,
+      })
+    ).sessionId;
+    await page.send("Runtime.enable", {}, tab);
+    await page.send("Runtime.addBinding", { name: "toHost" }, tab);
+    await page.send("Page.navigate", { url: `${origin}/app` }, tab);
+    await vi.waitFor(async () =>
+      expect(await evaluate("window.ready")).toBe(true),
+    );
+    const early: unknown[] = [];
+    page.on((event) => {
+      if (event.method !== "Runtime.bindingCalled") return;
+      const message: unknown = JSON.parse(event.params.payload as string);
+      if (view) view.receive(message);
+      else early.push(message);
+    });
+    view = await openLiveView(hosted.endpoint, {
+      url: `${origin}/`,
+      onError: (err) => errors.push(err),
+      send: (message: LiveViewOutput) => {
+        if (message.type === "frame") frames++;
+        void evaluate(
+          `window.fromHost(${JSON.stringify(JSON.stringify(message))})`,
+        ).catch(() => undefined);
+      },
+    });
+    early.forEach((message) => view.receive(message));
+    view.receive({ type: "resize", width: 800, height: 500 });
+  });
+  afterAll(async () => {
+    view?.close();
+    page?.close();
+    await Promise.all([hosted?.close(), person?.close()]);
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  it("shows the hosted page at the size it is given", async () => {
+    await expect
+      .poll(() => evaluate("document.querySelector('canvas').width"))
+      .toBe(800);
+    expect(await evaluate("document.querySelector('canvas').height")).toBe(500);
+    expect(await lastPage()).toBe(`${origin}/`);
+    // The page's button is grey and the page is white, so the picture is real.
+    expect(
+      await evaluate(
+        "new Set(document.querySelector('canvas').getContext('2d').getImageData(0,0,800,500).data).size",
+      ),
+    ).toBeGreaterThan(20);
+  });
+
+  it("follows a sign-in pop-up and comes back when it closes", async () => {
+    await click(100, 220);
+    await expect.poll(lastPage).toBe(`${origin}/sso`);
+    await click(100, 40);
+    await expect.poll(lastPage).toBe(`${origin}/`);
+  });
+
+  it("lets a person sign in with their mouse, keys and clipboard", async () => {
+    await click(100, 40);
+    await type("sam@example.tesst");
+    await press("Backspace");
+    await press("Backspace");
+    await press("t");
+    await press("Tab");
+    // A password manager's paste arrives in one piece.
+    await page.send("Input.insertText", { text: "p&ss wörd-1" }, tab);
+    await press("Enter");
+    await expect.poll(lastPage).toBe(`${origin}/home`);
+    expect(Object.fromEntries(new URLSearchParams(posted))).toEqual({
+      email: "sam@example.test",
+      password: "p&ss wörd-1",
+    });
+    const { cookies } = await captureState(hosted.endpoint, {
+      domains: ["127.0.0.1"],
+    });
+    expect(cookies.map((cookie) => cookie.name).sort()).toEqual([
+      "session",
+      "sso",
+    ]);
+    expect(errors).toEqual([]);
+    expect(frames).toBeGreaterThan(3);
+  });
+
+  it("refuses a message that is not input, and keeps working", async () => {
+    view.receive({ type: "Storage.getCookies" });
+    view.receive({ type: "text", text: "x".repeat(5_000) });
+    view.receive({ type: "pointer", action: "down", x: "1", y: 0 });
+    view.receive(null);
+    await expect.poll(() => errors.length).toBe(4);
+    errors.length = 0;
+    view.receive({ type: "resize", width: 640, height: 400 });
+    await expect
+      .poll(() => evaluate("document.querySelector('canvas').width"))
+      .toBe(640);
+  });
+});
