@@ -1,11 +1,12 @@
 import {
+  context as otelContext,
   SpanKind,
   SpanStatusCode,
   trace,
   type Attributes,
   type Tracer,
 } from "@opentelemetry/api";
-import { GenAi } from "@introspection-sdk/types";
+import { GenAi, RECORDED_CALL_KEY } from "@introspection-sdk/types";
 
 /**
  * How a driver reports its model calls. Every call becomes an OTel GenAI
@@ -113,7 +114,12 @@ export async function traceModelCall<T>(
     },
   });
   try {
-    const { value, usage } = await run();
+    const { value, usage } = await otelContext.with(
+      trace
+        .setSpan(otelContext.active(), span)
+        .setValue(RECORDED_CALL_KEY, span),
+      run,
+    );
     if (usage) span.setAttributes(usageAttributes(usage));
     if (usage?.inputTokens === undefined || usage.outputTokens === undefined)
       span.setAttribute(USAGE_MISSING, true);

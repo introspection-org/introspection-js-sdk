@@ -40,9 +40,10 @@ const GENAI_CONTENT_PREFIXES = [
   "gen_ai.tool.call.arguments",
   "gen_ai.tool.call.result",
   "gen_ai_encrypted.",
+  "introspection.decision.",
 ] as const;
 
-/** True for a gen_ai attribute key that carries conversation content. */
+/** True for an attribute key that carries conversation content. */
 export function isGenAiContentAttribute(key: string): boolean {
   return GENAI_CONTENT_PREFIXES.some((p) => key === p || key.startsWith(p));
 }

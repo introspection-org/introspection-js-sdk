@@ -63,6 +63,23 @@ instrumentSession(session, {
 });
 ```
 
+Decision (classifier) models called through the session's model runtime are
+recorded too. When one is reached with a different key than the agent's own
+model, say so with `classifierAttributes`:
+
+```ts
+instrumentSession(session, {
+  tracer,
+  meta,
+  classifierAttributes: (model) => ({
+    "introspection.byok": !managedProviders.has(model.provider),
+  }),
+});
+```
+
+Outside a session, wrap whatever makes the call:
+`const detach = instrumentClassifier(models, { tracer })`.
+
 ### Composing the pieces yourself
 
 ```ts
@@ -168,6 +185,19 @@ interrupt pause ends the span with `gen_ai.response.finish_reasons = ["aborted"]
 and `introspection.termination_reason`, but without `setStatus(ERROR)` or a
 synthetic exception. Unclaimed aborts and provider/model failures are still
 recorded as errors with a standard exception span event.
+
+For each decision model call (`decide ${model}` span), from any provider:
+
+- the same identity, provider, model, usage and cost attributes as a chat call,
+  with `gen_ai.operation.name = "decide"`
+- `introspection.decision.questions`: every question the call asked, by name,
+  with its `type`, `instructions` and `criteria`
+- `introspection.decision.answers`: every answer, by the same names, with its
+  probabilities or confidence
+- `introspection.usage.missing = true` when the provider reported no usage
+
+A call made by a tool nests under that tool's span. The state the questions are
+asked about is not recorded.
 
 For each tool call (`execute_tool ${tool_name}` span):
 
