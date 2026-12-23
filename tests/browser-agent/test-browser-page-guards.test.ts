@@ -40,6 +40,8 @@ const PAGE = `<!doctype html><html><head><title>Guards</title>
 <div><input type="radio" name="stops" id="nonstop" style="opacity:0;margin:0;width:20px;height:20px"
   onchange="log('nonstop')"><label for="nonstop">Nonstop only</label></div>
 <div style="opacity:0"><input type="radio" name="stops" aria-label="Fading out"></div>
+<button aria-expanded="false" onclick="this.setAttribute('aria-expanded', this.getAttribute('aria-expanded') !== 'true')">Times</button>
+<button onclick="log('passengers: ' + (this.count = (this.count || 1) + 1))">Add passenger</button>
 <p id="log">nothing yet</p>
 <p class="far">Below the fold</p>
 <button>Far away</button>
@@ -216,6 +218,48 @@ describe.skipIf(!chrome)("browser.v1 guards on Chromium", () => {
     await session.act({ element: row(b, "Delete").element, action: "click" });
     const c = await session.observe({ scope: "viewport" });
     expect(c.fingerprint).not.toBe(b.fingerprint);
+  });
+
+  const clicks = (name: string, until = Infinity): Driver => {
+    let taken = 0;
+    return {
+      name: `clicks ${name}`,
+      observation: "viewport",
+      async decide({ observation }) {
+        if (taken++ >= until) return { op: "done" };
+        return { op: "click", element: row(observation, name).element };
+      },
+    };
+  };
+
+  it("stops a run that keeps opening and closing the same menu", async () => {
+    const result = await session.run({
+      goal: "g",
+      drivers: [clicks("Times")],
+      maxSteps: 20,
+    });
+    expect(result.status).toBe("blocked");
+    expect(result.reason).toMatch(/going in circles: click el_/);
+    expect(result.steps.length).toBeLessThanOrEqual(6);
+    expect(result.steps.every((s) => s.page_changed)).toBe(true);
+  });
+
+  it("hands a loop to the next driver with a fresh count", async () => {
+    const result = await session.run({
+      goal: "g",
+      drivers: [clicks("Times"), clicks("Times", 2)],
+      maxSteps: 20,
+    });
+    expect(result).toMatchObject({ status: "done", escalations: 1 });
+  });
+
+  it("lets a run repeat an action that makes progress", async () => {
+    const result = await session.run({
+      goal: "g",
+      drivers: [clicks("Add passenger", 6)],
+    });
+    expect(result.status).toBe("done");
+    expect((await session.observe()).text).toContain("passengers: 7");
   });
 
   it("stops a run after three actions in a row change nothing", async () => {

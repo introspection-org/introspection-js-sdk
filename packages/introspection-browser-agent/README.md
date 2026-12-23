@@ -25,8 +25,8 @@ TypeSafe's own `@typesafe-ai/sdk`.
   Browser Use and TypeSafe's Python reference agent. That repository is our
   behavioural reference, not a dependency.
 - **`session.run`.** A driver ladder that escalates on `blocked`, repeated
-  invalid actions, three actions in a row that change nothing on the page, or
-  a spent step budget, and verifies `done` with your `success` check.
+  invalid actions, three actions in a row that change nothing on the page, the
+  same action three times on the same page state, or a spent step budget, and verifies `done` with your `success` check.
 - **`createBrowserTool`.** One `browser` tool with a `command` discriminator
   (`observe`, `act`, `press`, `scroll`, `navigate`, `tabs`, `screenshot`,
   `run`), with the schema narrowed to the commands you allow.
