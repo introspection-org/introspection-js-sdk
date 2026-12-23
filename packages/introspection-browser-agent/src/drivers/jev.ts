@@ -5,7 +5,12 @@ import {
   type ChoiceQuestion,
   type JsonValue,
 } from "@typesafe-ai/sdk";
-import { traceModelCall, type DriverTelemetry } from "../telemetry.js";
+import type { Attributes } from "@opentelemetry/api";
+import {
+  traceModelCall,
+  type DriverTelemetry,
+  type ModelUsage,
+} from "../telemetry.js";
 import type { ElementRow } from "../types.js";
 import type {
   Decision,
@@ -15,13 +20,47 @@ import type {
   StepInput,
 } from "./types.js";
 
-/**
- * Jev (TypeSafe System One): one request scores the next operation and, in
- * the same round trip, the target for each operation. It never writes text;
- * `textDriver` fills `type` values, or `slots` supplies them from the task.
- * Request shape follows `browser-use/jev-ultrafast` (MIT).
- */
-export interface JevDriverOptions {
+/** What a decision model is asked: the page, and one choice question per head. */
+export interface DecisionRequest {
+  state: Record<string, JsonValue>;
+  questions: Record<string, ChoiceQuestion>;
+}
+
+export interface DecisionAnswers {
+  /** By question id; the driver checks each before acting on it. */
+  answers?: Record<string, Answer>;
+  usage?: ModelUsage;
+}
+
+/** One decision model, however the host reaches it. */
+export interface DecisionModel {
+  /** `gen_ai.provider.name`. */
+  provider: string;
+  model: string;
+  /** The request URL, for the span's server attributes. */
+  url?: string;
+  /** Span attributes for this model's calls, over the driver's own. */
+  attributes?: () => Attributes;
+  /** Rejects when the model could not answer, which moves on to the next model. */
+  ask(request: DecisionRequest): Promise<DecisionAnswers>;
+}
+
+interface DecisionOptions {
+  textDriver?: Pick<Driver, "writeText">;
+  /** Field-name substring → value, for flows whose inputs are known up front. */
+  slots?: Record<string, string>;
+  /** Offer the model `PRESS_ENTER` and `PRESS_ESCAPE`. Default true. */
+  press?: boolean;
+  /** Each request is a `decide` span with its usage; `false` disables. */
+  telemetry?: DriverTelemetry | false;
+}
+
+export interface DecisionDriverOptions extends DecisionOptions {
+  /** In order: a failed request moves to the next, and later steps stay there. */
+  models: readonly DecisionModel[];
+}
+
+export interface JevDriverOptions extends DecisionOptions {
   apiKey?: string;
   model?: string;
   /**
@@ -29,13 +68,6 @@ export interface JevDriverOptions {
    * route to keep the key out of the sandbox.
    */
   baseUrl?: string;
-  textDriver?: Pick<Driver, "writeText">;
-  /** Field-name substring → value, for flows whose inputs are known up front. */
-  slots?: Record<string, string>;
-  /** Offer Jev `PRESS_ENTER` and `PRESS_ESCAPE`. Default true. */
-  press?: boolean;
-  /** Each request is a `decide` span with its usage; `false` disables. */
-  telemetry?: DriverTelemetry | false;
   fetch?: typeof fetch;
   /** First retry backoff for throttled or failed requests. Default 500ms, doubling. */
   retryDelayMs?: number;
@@ -117,7 +149,7 @@ interface JevResponse {
   usage?: { input_tokens?: number; output_tokens?: number };
 }
 
-interface Answer {
+export interface Answer {
   choice: string;
   confidence: number;
   probabilities: Record<string, number>;
@@ -151,7 +183,10 @@ export function validateAnswer(
       probabilities[answer.choice]! >= top - 1e-6
     );
   })();
-  if (!valid) throw new Error("Jev returned an invalid answer; nothing done");
+  if (!valid)
+    throw new Error(
+      "The decision model returned an invalid answer; nothing done",
+    );
   return answer!;
 }
 
@@ -169,34 +204,65 @@ export function summarizeHead(answer: Answer): HeadSummary {
   };
 }
 
-export class JevDriver implements Driver {
+/**
+ * Drives with a decision model, which scores choices rather than writing: one
+ * request scores the next operation and, in the same round trip, the target
+ * for each operation. It never writes text; `textDriver` fills `type` values,
+ * or `slots` supplies them from the task. Request shape follows
+ * `browser-use/jev-ultrafast` (MIT).
+ */
+export class DecisionDriver implements Driver {
   readonly name: string;
-  // Jev decides on what is on screen, as jev-ultrafast does: the whole page
-  // costs several times the tokens and offers targets a person could not see.
+  // Decides on what is on screen, as jev-ultrafast does: the whole page costs
+  // several times the tokens and offers targets a person could not see.
   readonly observation = "viewport" as const;
-  private readonly model: string;
+  private current = 0;
 
-  private readonly client: TypeSafeClient;
+  constructor(private readonly options: DecisionDriverOptions) {
+    const [first] = options.models;
+    if (!first) throw new Error("DecisionDriver needs at least one model");
+    this.name = `decision:${first.provider}/${first.model}`;
+  }
 
-  constructor(private readonly options: JevDriverOptions) {
-    this.model = options.model ?? "jev-latest";
-    this.name = `jev:${this.model}`;
-    // TypeSafe's SDK owns the transport: retries on 408, 429 and 5xx with
-    // Retry-After, and per-attempt timeouts. On the platform the key is the
-    // task's locator and the egress injects the real one.
-    this.client = new TypeSafeClient({
-      apiKey: options.apiKey ?? "",
-      baseURL: (options.baseUrl ?? "https://api.typesafe.ai").replace(
-        /\/$/,
-        "",
-      ),
-      defaultModel: this.model,
-      logLevel: "error",
-      ...(options.fetch ? { fetch: options.fetch } : {}),
-      ...(options.retryDelayMs !== undefined
-        ? { retry: { backoffInitialMs: options.retryDelayMs } }
-        : {}),
-    });
+  /** The current model's answer, or the first later model's that has one. */
+  private async ask(request: DecisionRequest) {
+    const { models, telemetry } = this.options;
+    const failures: unknown[] = [];
+    for (let i = this.current; i < models.length; i++) {
+      const model = models[i]!;
+      try {
+        const result = await traceModelCall(
+          telemetry === false || !model.attributes
+            ? telemetry
+            : {
+                ...telemetry,
+                attributes: () => ({
+                  ...telemetry?.attributes?.(),
+                  ...model.attributes!(),
+                }),
+              },
+          { operation: JEV_OPERATION, ...pickCall(model) },
+          async () => {
+            const value = await model.ask(request);
+            return { value, usage: value.usage };
+          },
+        );
+        this.current = i;
+        return { ...result, model };
+      } catch (error) {
+        failures.push(error);
+      }
+    }
+    if (failures.length === 1) throw failures[0];
+    throw new Error(
+      models
+        .slice(this.current)
+        .map(
+          (m, i) =>
+            `${m.provider}/${m.model}: ${failures[i] instanceof Error ? failures[i].message : String(failures[i])}`,
+        )
+        .join("; "),
+    );
   }
 
   async decide(input: StepInput): Promise<Decision> {
@@ -264,54 +330,26 @@ export class JevDriver implements Driver {
     }
 
     const started = Date.now();
-    const call = {
-      operation: JEV_OPERATION,
-      provider: "typesafe",
-      model: this.model,
-      url: `${this.client.baseURL}/v1/systemone`,
-    };
-    const body = await traceModelCall(
-      this.options.telemetry,
-      call,
-      async () => {
-        const result = await this.client
-          .systemOne({
-            state: {
-              page: {
-                url: observation.url,
-                title: observation.title,
-                text: observation.text,
-              },
-              // Plain JSON already; the interface just lacks an index signature.
-              elements: observation.elements as unknown as JsonValue,
-              recent_actions: history
-                .slice(-10)
-                .map(({ op, element, text, page_changed }) => ({
-                  op,
-                  ...(element !== undefined ? { element } : {}),
-                  ...(text !== undefined ? { text } : {}),
-                  ...(page_changed !== undefined ? { page_changed } : {}),
-                })),
-            },
-            questions,
-          })
-          .catch((err: unknown) => {
-            // Keep the status visible to the span and the step record.
-            if (err instanceof APIError)
-              throw new Error(`TypeSafe returned HTTP ${err.status}`);
-            throw err;
-          });
-        const body = result as unknown as JevResponse;
-        return {
-          value: body,
-          usage: {
-            inputTokens: body.usage?.input_tokens,
-            outputTokens: body.usage?.output_tokens,
-            responseModel: body.model,
-          },
-        };
+    const body = await this.ask({
+      state: {
+        page: {
+          url: observation.url,
+          title: observation.title,
+          text: observation.text,
+        },
+        // Plain JSON already; the interface just lacks an index signature.
+        elements: observation.elements as unknown as JsonValue,
+        recent_actions: history
+          .slice(-10)
+          .map(({ op, element, text, page_changed }) => ({
+            op,
+            ...(element !== undefined ? { element } : {}),
+            ...(text !== undefined ? { text } : {}),
+            ...(page_changed !== undefined ? { page_changed } : {}),
+          })),
       },
-    );
+      questions,
+    });
     const latencyMs = Date.now() - started;
     const opAnswer = validateAnswer(
       body.answers?.operation,
@@ -320,7 +358,13 @@ export class JevDriver implements Driver {
     const key = opAnswer.choice;
     const spec = OPERATIONS[key]!;
     const signal: Decision["signal"] = { op: summarizeHead(opAnswer) };
-    const meta = { usage: body.usage, latencyMs, signal };
+    const { provider, model } = body.model;
+    const meta = {
+      usage: body.usage,
+      latencyMs,
+      signal,
+      model: `${provider}/${model}`,
+    };
     if (!heads[key]) {
       return {
         op: spec.op,
@@ -331,7 +375,7 @@ export class JevDriver implements Driver {
             }
           : {}),
         ...(spec.keys ? { keys: spec.keys } : {}),
-        reason: `jev ${key} at ${opAnswer.confidence}`,
+        reason: `${key} at ${opAnswer.confidence}`,
         ...meta,
       };
     }
@@ -377,5 +421,59 @@ export class JevDriver implements Driver {
     if (this.options.textDriver?.writeText)
       return this.options.textDriver.writeText(field, input);
     return "";
+  }
+}
+
+function pickCall({ provider, model, url }: DecisionModel) {
+  return { provider, model, ...(url !== undefined ? { url } : {}) };
+}
+
+/** Jev on TypeSafe's own API (System One), as a {@link DecisionModel}. */
+function typesafeModel(options: JevDriverOptions): DecisionModel {
+  const model = options.model ?? "jev-latest";
+  // TypeSafe's SDK owns the transport: retries on 408, 429 and 5xx with
+  // Retry-After, and per-attempt timeouts.
+  const client = new TypeSafeClient({
+    apiKey: options.apiKey ?? "",
+    baseURL: (options.baseUrl ?? "https://api.typesafe.ai").replace(/\/$/, ""),
+    defaultModel: model,
+    logLevel: "error",
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+    ...(options.retryDelayMs !== undefined
+      ? { retry: { backoffInitialMs: options.retryDelayMs } }
+      : {}),
+  });
+  return {
+    provider: "typesafe",
+    model,
+    url: `${client.baseURL}/v1/systemone`,
+    async ask(request) {
+      const result = await client.systemOne(request).catch((err: unknown) => {
+        // Keep the status visible to the span and the step record.
+        if (err instanceof APIError)
+          throw new Error(`TypeSafe returned HTTP ${err.status}`);
+        throw err;
+      });
+      const body = result as unknown as JevResponse;
+      return {
+        answers: body.answers,
+        usage: {
+          inputTokens: body.usage?.input_tokens,
+          outputTokens: body.usage?.output_tokens,
+          responseModel: body.model,
+        },
+      };
+    },
+  };
+}
+
+/** {@link DecisionDriver} on Jev alone, through TypeSafe's own API. */
+export class JevDriver extends DecisionDriver {
+  override readonly name: string;
+
+  constructor(options: JevDriverOptions) {
+    const model = typesafeModel(options);
+    super({ ...options, models: [model] });
+    this.name = `jev:${model.model}`;
   }
 }
