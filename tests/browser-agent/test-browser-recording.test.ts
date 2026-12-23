@@ -25,6 +25,8 @@ const page = (
 ) => `<!doctype html><html><head><title>${name}</title>
 </head><body><h1>${name}</h1><input aria-label="Search"><input type="password" aria-label="Password">
 <button>Add row</button><a href="/two">Next page</a><a href="/popup" target="_blank">Open popup</a>
+<a href="https://files.example/report.pdf?signature=SECRET1">Report</a><img src="/chart.png?token=SECRET2">
+<form action="save?key=SECRET3#SECRET4"></form><p style="background:url(/bg.png?token=SECRET5)">Really? #1</p>
 <ul id="rows"></ul><p id="seen"></p><script src="/app.js"></script></body></html>`;
 
 const APP = `document.querySelector("button").onclick = () => {
@@ -83,6 +85,7 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
         "content-security-policy",
         "default-src 'none'; script-src 'self'",
       );
+      if (req.url === "/slashes") return res.end("/".repeat(2_000_000));
       res.end(page(req.url === "/two" ? "Page two" : "Page one"));
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -160,6 +163,26 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
     expect(text).toContain("*".repeat("private-query".length));
     expect(text).not.toContain("private-query");
     expect(text).not.toContain("hunter2");
+  });
+
+  it("never sends a URL's query or fragment", async () => {
+    await session.navigate({ url: `${url}?login=SECRET6#SECRET7` });
+    const recording = await start();
+    await recording.stop();
+    const text = JSON.stringify(linesOf(chunks));
+    expect(text).not.toContain("SECRET");
+    for (const kept of ["/report.pdf", "/chart.png", "save", "/bg.png"])
+      expect(text).toContain(kept);
+    expect(text).toContain("Really? #1");
+  });
+
+  it("is not slowed by a page built to look like endless URLs", async () => {
+    await session.navigate({ url: `${url}slashes` });
+    const recording = await start();
+    const began = Date.now();
+    await recording.stop();
+    expect(linesOf(chunks).length).toBeGreaterThan(0);
+    expect(Date.now() - began).toBeLessThan(3_000);
   });
 
   it("masks page text when asked", async () => {

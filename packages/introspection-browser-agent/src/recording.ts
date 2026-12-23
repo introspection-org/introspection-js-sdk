@@ -69,6 +69,24 @@ interface TabState extends RecordedTab {
   broken: boolean;
 }
 
+/** A run of characters a URL can hold. Whole runs, so a hostile page cannot make this slow. */
+const RUN = /[^\s"'()<>\\]+/g;
+/** A relative URL, which only its attribute's name gives away. */
+const RELATIVE_URL_TAIL =
+  /("(?:href|xlink:href|src|action|formaction|poster|background|cite|ping)":"(?!data:|#)[^"\\?#]*)[?#](?:[^"\\]|\\.)*"/g;
+
+/** Drops what can carry a credential from every URL in an event's JSON. */
+function stripUrls(json: string): string {
+  return json
+    .replace(RUN, (run) => {
+      const host = run.indexOf("//");
+      if (host < 0) return run;
+      const tail = run.slice(host).search(/[?#]/);
+      return tail < 0 ? run : run.slice(0, host + tail);
+    })
+    .replace(RELATIVE_URL_TAIL, '$1"');
+}
+
 let recorderSource: Promise<string> | undefined;
 
 function loadRecorder(): Promise<string> {
@@ -188,7 +206,7 @@ export class Recorder implements Recording {
     if (method !== "Runtime.bindingCalled" || params.name !== BINDING) return;
     const tab = this.tabs.get(sessionId ?? "");
     if (!tab) return;
-    const payload = params.payload as string;
+    const payload = stripUrls(params.payload as string);
     const { type, timestamp } = JSON.parse(payload) as RecordedEvent;
     // A new page starts with its own snapshot, so it plays without the old one.
     if (type === META) tab.broken = false;
