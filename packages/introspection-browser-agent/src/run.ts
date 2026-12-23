@@ -83,6 +83,12 @@ export async function runDriverLadder(
       scope: driver.observation,
     });
     url = observation.url;
+    // Checked here, not only after the run: a driver sends the page to a model.
+    if (!session.allows(url)) {
+      return finish("blocked", {
+        reason: `the page left the allowed domains for ${url}`,
+      });
+    }
 
     const last = steps.at(-1);
     if (last && decidedOn !== undefined && last.page_changed === undefined) {
@@ -115,6 +121,7 @@ export async function runDriverLadder(
         reason: `driver error: ${(err as Error).message}`,
       };
     }
+    if (options.signal?.aborted) return finish("aborted");
     const record: StepRecord = { ...decision, driver: driver.name };
     if (decision.escalated) escalations += 1;
 

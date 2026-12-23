@@ -74,8 +74,15 @@ interface TabState extends RecordedTab {
   broken: boolean;
 }
 
-/** A run of characters a URL can hold. Whole runs, so a hostile page cannot make this slow. */
-const RUN = /[^\s"'()<>\\]+/g;
+/** A string that is one URL, whatever its tail holds. */
+const WHOLE_URL =
+  /"((?:[a-z][a-z0-9+.-]*:)?\/\/[^"\\?#]*)[?#](?:[^"\\]|\\.)*"/gi;
+/**
+ * A CSS `url()`, which ends where its bracket does, or else a run of characters
+ * a URL can hold. Neither rescans text, so a hostile page cannot make this slow.
+ */
+const EMBEDDED_URL =
+  /(url\((?:\\"|')?(?:[a-z][a-z0-9+.-]*:)?\/\/[^\s"'()\\?#]*)([?#][^\s"'()\\]*)?|(?:(?!url\()[^\s"'<>\\])+/gi;
 /** A relative URL, which only its attribute's name gives away. */
 const RELATIVE_URL_TAIL =
   /("(?:href|xlink:href|src|action|formaction|poster|background|cite|ping)":"(?!data:|#)[^"\\?#]*)[?#](?:[^"\\]|\\.)*"/g;
@@ -83,7 +90,9 @@ const RELATIVE_URL_TAIL =
 /** Drops what can carry a credential from every URL in an event's JSON. */
 function stripUrls(json: string): string {
   return json
-    .replace(RUN, (run) => {
+    .replace(WHOLE_URL, '"$1"')
+    .replace(EMBEDDED_URL, (run, css?: string) => {
+      if (css) return css;
       const host = run.indexOf("//");
       if (host < 0) return run;
       const tail = run.slice(host).search(/[?#]/);
@@ -171,22 +180,31 @@ export class Recorder implements Recording {
     );
   }
 
-  /** Records `tab` from now on, its current page included. */
+  /** Records `tab` from now on, its current page included. Never throws: a tab can close at any time. */
   async add(tab: RecordedTab): Promise<void> {
-    if (this.stopped) return;
+    if (this.stopped || this.tabs.has(tab.sessionId)) return;
     const state: TabState = { ...tab, broken: false };
     this.tabs.set(tab.sessionId, state);
-    await this.cdp.send(
-      "Runtime.addBinding",
-      { name: BINDING, executionContextName: WORLD },
-      tab.sessionId,
-    );
-    const { identifier } = await this.cdp.send<{ identifier: string }>(
-      "Page.addScriptToEvaluateOnNewDocument",
-      { source: this.script, worldName: WORLD, runImmediately: true },
-      tab.sessionId,
-    );
-    state.script = identifier;
+    try {
+      await this.cdp.send(
+        "Runtime.addBinding",
+        { name: BINDING, executionContextName: WORLD },
+        tab.sessionId,
+      );
+      const { identifier } = await this.cdp.send<{ identifier: string }>(
+        "Page.addScriptToEvaluateOnNewDocument",
+        { source: this.script, worldName: WORLD, runImmediately: true },
+        tab.sessionId,
+      );
+      state.script = identifier;
+    } catch (err) {
+      this.tabs.delete(tab.sessionId);
+      this.options.onError(
+        new Error(
+          `tab ${tab.targetId} is not recorded: ${(err as Error).message}`,
+        ),
+      );
+    }
   }
 
   async stop(): Promise<void> {

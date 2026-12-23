@@ -5,7 +5,15 @@ import { createServer, type Server } from "node:http";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { gunzipSync } from "node:zlib";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
 import {
   BrowserSession,
   CdpConnection,
@@ -27,7 +35,8 @@ const page = (
 <button>Add row</button><a href="/two">Next page</a><a href="/popup" target="_blank">Open popup</a>
 <a href="https://files.example/report.pdf?signature=SECRET1">Report</a><img src="/chart.png?token=SECRET2">
 <form action="save?key=SECRET3#SECRET4"></form><p style="background:url(/bg.png?token=SECRET5)">Really? #1</p>
-<ul id="rows"></ul><p id="seen"></p><script src="/app.js"></script></body></html>`;
+<p>See https://files.example/a?id=(1)&signature=SECRET8 soon</p>
+<p style="background:url('https://files.example/b.png?t=SECRET9') red">Styled</p><ul id="rows"></ul><p id="seen"></p><script src="/app.js"></script></body></html>`;
 
 const APP = `document.querySelector("button").onclick = () => {
   const row = document.createElement("li");
@@ -166,12 +175,22 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
   });
 
   it("never sends a URL's query or fragment", async () => {
-    await session.navigate({ url: `${url}?login=SECRET6#SECRET7` });
+    await session.navigate({
+      url: `${url}?id=(value)&login=SECRET6#(x)SECRET7`,
+    });
     const recording = await start();
     await recording.stop();
     const text = JSON.stringify(linesOf(chunks));
     expect(text).not.toContain("SECRET");
-    for (const kept of ["/report.pdf", "/chart.png", "save", "/bg.png"])
+    for (const kept of [
+      "/report.pdf",
+      "/chart.png",
+      "save",
+      "/bg.png",
+      "/b.png",
+      " soon",
+      "red",
+    ])
       expect(text).toContain(kept);
     expect(text).toContain("Really? #1");
   });
@@ -183,6 +202,33 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
     await recording.stop();
     expect(linesOf(chunks).length).toBeGreaterThan(0);
     expect(Date.now() - began).toBeLessThan(3_000);
+  });
+
+  it("records the other tabs when one cannot be, and still stops", async () => {
+    const lost = await session.navigate({ url: `${url}two`, tab_id: "new" });
+    const send = CdpConnection.prototype.send;
+    let refused = false;
+    const spy = vi
+      .spyOn(CdpConnection.prototype, "send")
+      .mockImplementation(function (
+        this: CdpConnection,
+        ...args: Parameters<typeof send>
+      ) {
+        if (args[0] === "Runtime.addBinding" && !refused) {
+          refused = true;
+          return Promise.reject(new Error("Session with given id not found."));
+        }
+        return send.apply(this, args) as never;
+      });
+    const recording = await start();
+    spy.mockRestore();
+    await recording.stop();
+    expect(errors.map((e) => e.message)).toEqual([
+      expect.stringContaining("is not recorded"),
+    ]);
+    expect(linesOf(chunks).some((l) => l.event.type === SNAPSHOT)).toBe(true);
+    expect(lost.tab_id).toBeTruthy();
+    await (await start()).stop();
   });
 
   it("masks page text when asked", async () => {
