@@ -91,6 +91,8 @@ function loadEnded(
  */
 export class BrowserSession {
   private readonly tabs = new Map<string, Tab>();
+  /** Attachments under way: a tab is listed before its page script is in. */
+  private readonly attaching = new Map<string, Promise<Tab>>();
   private activeTab: string | null = null;
   private readonly eventListeners = new Set<(event: BrowserEvent) => void>();
 
@@ -498,6 +500,15 @@ export class BrowserSession {
     return runDriverLadder(this, options);
   }
 
+  /** Whether the agent may see and act on `url`. */
+  allows(url: string): boolean {
+    return (
+      url === "" ||
+      url === "about:blank" ||
+      hostAllowed(url, this.options.allowedDomains)
+    );
+  }
+
   /** Detaches from the browser; the browser itself keeps running. */
   close(): void {
     this.cdp.close();
@@ -526,8 +537,18 @@ export class BrowserSession {
   }
 
   private async attach(targetId: string): Promise<Tab> {
+    const pending = this.attaching.get(targetId);
+    if (pending) return pending;
     const existing = this.tabs.get(targetId);
     if (existing) return existing;
+    const attached = this.initialize(targetId).finally(() =>
+      this.attaching.delete(targetId),
+    );
+    this.attaching.set(targetId, attached);
+    return attached;
+  }
+
+  private async initialize(targetId: string): Promise<Tab> {
     const { sessionId } = await this.cdp.send<{ sessionId: string }>(
       "Target.attachToTarget",
       { targetId, flatten: true },

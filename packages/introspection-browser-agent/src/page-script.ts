@@ -100,12 +100,16 @@ export const PAGE_SCRIPT = String.raw`(() => {
   };
   const enabledOptions = (e) => [...e.options].filter((o) => !o.disabled && !o.closest("optgroup[disabled]"));
 
+  const typedValue = (e) => role(e) === "password"
+    ? (e.value ? "(set)" : "")
+    : clean(e.value !== undefined ? e.value : e.innerText, 200);
+
   const describe = (e) => {
     const r = role(e);
     const row = { element: handleOf(e), role: r, name: name(e) };
     guards.set(row.element, guardOf(e));
     if (r === "password") {
-      row.value = e.value ? "(set)" : "";
+      row.value = typedValue(e);
       row.actions = ["type"];
     } else if (r === "file") {
       row.actions = ["upload"];
@@ -116,7 +120,7 @@ export const PAGE_SCRIPT = String.raw`(() => {
       row.option_values = options.map((o) => o.value);
       row.actions = ["select"];
     } else if (["textbox", "searchbox", "combobox", "spinbutton"].includes(r)) {
-      row.value = clean(e.value !== undefined ? e.value : e.innerText, 200);
+      row.value = typedValue(e);
       row.actions = ["type", "click"];
     } else {
       if ("checked" in e && ["checkbox", "radio", "switch"].includes(r)) row.checked = e.checked;
@@ -252,7 +256,7 @@ export const PAGE_SCRIPT = String.raw`(() => {
       if (!e) return { error: "stale", message: "element " + handle + " is no longer on the page; observe again" };
       e.dispatchEvent(new Event("change", { bubbles: true }));
       guards.set(handle, guardOf(e));
-      return { ok: true, value: clean(e.value !== undefined ? e.value : e.innerText, 200) };
+      return { ok: true, value: typedValue(e) };
     },
 
     // By value when given, which tells apart two options with one label.
