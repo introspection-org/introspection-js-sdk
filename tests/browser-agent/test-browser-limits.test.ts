@@ -115,4 +115,13 @@ describe.skipIf(!chrome)("browser session limits on Chromium", () => {
       done.indexOf("Page.addScriptToEvaluateOnNewDocument"),
     );
   });
+
+  it("knows where the tabs that were open before it connected are", async () => {
+    await session.navigate({ url: `${url}/open` });
+    const second = await BrowserSession.connect(browser.endpoint);
+    const urls = (await second.tabList()).map((t) => t.url);
+    second.close();
+    expect(urls).toContain(`${url}/open`);
+    expect(urls).not.toContain("");
+  });
 });
