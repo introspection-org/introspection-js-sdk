@@ -475,9 +475,6 @@ importers:
       '@introspection-sdk/types':
         specifier: workspace:*
         version: link:../introspection-types
-      '@opentelemetry/api':
-        specifier: ^1.10.0
-        version: 1.10.0
       '@rrweb/record':
         specifier: ^2.4.1
         version: 2.4.1
@@ -485,6 +482,9 @@ importers:
         specifier: ^0.6.0
         version: 0.6.0
     devDependencies:
+      '@opentelemetry/api':
+        specifier: '>=1.10.0'
+        version: 1.10.0
       '@repo/eslint-config':
         specifier: workspace:*
         version: link:../eslint-config
