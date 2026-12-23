@@ -8,8 +8,10 @@
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import {
+  closeSync,
   existsSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   readFileSync,
   rmSync,
@@ -44,8 +46,15 @@ export interface LaunchedChrome {
   close(): Promise<void>;
 }
 
+/** Starts Chromium, once more if the first never comes up on a loaded machine. */
 export async function launchChrome(binary: string): Promise<LaunchedChrome> {
+  return startChrome(binary).catch(() => startChrome(binary));
+}
+
+async function startChrome(binary: string): Promise<LaunchedChrome> {
   const profile = mkdtempSync(join(tmpdir(), "browser-agent-test-"));
+  const log = join(profile, "stderr.log");
+  const stderr = openSync(log, "w");
   const child: ChildProcess = spawn(
     binary,
     [
@@ -61,40 +70,43 @@ export async function launchChrome(binary: string): Promise<LaunchedChrome> {
       "about:blank",
     ],
     // Its own process group, so close() reaches the helper processes too.
-    { stdio: "ignore", detached: true },
+    { stdio: ["ignore", "ignore", stderr], detached: true },
   );
+  closeSync(stderr);
+  const close = async () => {
+    const exited =
+      child.exitCode !== null || child.signalCode !== null
+        ? Promise.resolve()
+        : new Promise((r) => child.once("exit", r));
+    try {
+      process.kill(-child.pid!, "SIGKILL");
+    } catch {
+      // The group is already gone.
+    }
+    await exited;
+    rmSync(profile, {
+      recursive: true,
+      force: true,
+      maxRetries: 10,
+      retryDelay: 100,
+    });
+  };
   const portFile = join(profile, "DevToolsActivePort");
-  const deadline = Date.now() + 15_000;
-  while (!existsSync(portFile)) {
-    if (Date.now() > deadline) throw new Error("Chromium did not start");
-    await new Promise((r) => setTimeout(r, 50));
-  }
+  const deadline = Date.now() + 25_000;
   let port = "";
   while (!port) {
-    port = readFileSync(portFile, "utf8").split("\n")[0] ?? "";
-    if (!port) await new Promise((r) => setTimeout(r, 50));
+    if (existsSync(portFile))
+      port = readFileSync(portFile, "utf8").split("\n")[0] ?? "";
+    if (port) break;
+    if (child.exitCode !== null || Date.now() > deadline) {
+      const said = readFileSync(log, "utf8").slice(-2000);
+      const state = `exit code ${child.exitCode ?? "none, still running"}`;
+      await close();
+      throw new Error(`Chromium did not start (${state}): ${said}`);
+    }
+    await new Promise((r) => setTimeout(r, 50));
   }
-  return {
-    endpoint: `http://127.0.0.1:${port}`,
-    async close() {
-      const exited =
-        child.exitCode !== null || child.signalCode !== null
-          ? Promise.resolve()
-          : new Promise((r) => child.once("exit", r));
-      try {
-        process.kill(-child.pid!, "SIGKILL");
-      } catch {
-        // The group is already gone.
-      }
-      await exited;
-      rmSync(profile, {
-        recursive: true,
-        force: true,
-        maxRetries: 10,
-        retryDelay: 100,
-      });
-    },
-  };
+  return { endpoint: `http://127.0.0.1:${port}`, close };
 }
 
 const FIXTURE_HTML = `<!doctype html>
