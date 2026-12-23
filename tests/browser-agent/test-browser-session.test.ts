@@ -289,6 +289,23 @@ describe.skipIf(!chrome)("BrowserSession against Chromium", () => {
     });
   });
 
+  it("does not wait for a load that never comes", async () => {
+    const anySite = await BrowserSession.connect(browser.endpoint);
+    const timed = async (url: string) => {
+      const began = Date.now();
+      await anySite.navigate({ url });
+      return Date.now() - began;
+    };
+    await timed(fixture.url);
+    expect(await timed(`${fixture.url}#section`)).toBeLessThan(5_000);
+    // Each hop is another site, so Chrome may swap the tab's process.
+    for (let i = 0; i < 3; i++) {
+      expect(await timed("about:blank")).toBeLessThan(5_000);
+      expect(await timed(fixture.url)).toBeLessThan(5_000);
+    }
+    anySite.close();
+  });
+
   it("reports failed navigations", async () => {
     await expect(
       session.navigate({ url: "http://127.0.0.1:1/" }),
