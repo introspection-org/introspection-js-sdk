@@ -35,11 +35,20 @@ const PAGE = `<!doctype html><html><head><title>Guards</title>
 </div></div>
 <input id="q" role="combobox" aria-label="Destination" aria-controls="suggestions" aria-autocomplete="list">
 <ul id="suggestions" role="listbox"></ul>
+<input aria-label="Upgrading search" oninput="upgrade(this)">
+<input aria-label="Vanishing field" oninput="this.remove()">
 <p id="log">nothing yet</p>
 <p class="far">Below the fold</p>
 <button>Far away</button>
 <script>
   function log(m) { document.getElementById('log').textContent = m; }
+  function upgrade(field) {
+    const next = document.createElement('input');
+    next.setAttribute('aria-label', 'Upgrading search');
+    next.value = field.value;
+    field.replaceWith(next);
+    next.focus();
+  }
   function reorder() {
     const rows = document.getElementById('rows');
     const [a, b] = rows.children;
@@ -87,6 +96,27 @@ describe.skipIf(!chrome)("browser.v1 guards on Chromium", () => {
   });
   beforeEach(async () => {
     await session.navigate({ url });
+  });
+
+  it("follows a field the page replaces as it takes the text", async () => {
+    const { element } = row(await session.observe(), "Upgrading search");
+    const typed = await session.act({
+      element,
+      action: "type",
+      text: "Turing",
+    });
+    expect(typed.value).toBe("Turing");
+    expect(row(await session.observe(), "Upgrading search")).toMatchObject({
+      element,
+      value: "Turing",
+    });
+  });
+
+  it("reports a field that vanished with the text as stale", async () => {
+    const { element } = row(await session.observe(), "Vanishing field");
+    await expect(
+      session.act({ element, action: "type", text: "Turing" }),
+    ).rejects.toMatchObject({ code: "stale" });
   });
 
   it("refuses a handle whose element changed meaning since it was observed", async () => {

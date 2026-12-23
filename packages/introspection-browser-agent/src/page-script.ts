@@ -236,9 +236,20 @@ export const PAGE_SCRIPT = String.raw`(() => {
 
     // Unguarded: the value it just typed is the change. The guard is re-read
     // so the edit does not read as the element changing meaning.
-    commitType(handle) {
-      const e = nodes.get(handle);
-      if (!e || !e.isConnected) return { error: "stale", message: "element " + handle + " is no longer on the page; observe again" };
+    // A page may swap the field for another as it takes the text (a search box
+    // that upgrades on focus); the handle follows to the one now holding it.
+    commitType(handle, text) {
+      let e = nodes.get(handle);
+      if (e && !e.isConnected) {
+        const next = document.activeElement;
+        const held = next && (next.value !== undefined ? next.value : next.isContentEditable ? next.innerText : undefined);
+        e = held !== undefined && clean(held, 200) === clean(text, 200) ? next : undefined;
+        if (e) {
+          nodes.set(handle, e);
+          if (!ids.has(e)) ids.set(e, handle);
+        }
+      }
+      if (!e) return { error: "stale", message: "element " + handle + " is no longer on the page; observe again" };
       e.dispatchEvent(new Event("change", { bubbles: true }));
       guards.set(handle, guardOf(e));
       return { ok: true, value: clean(e.value !== undefined ? e.value : e.innerText, 200) };

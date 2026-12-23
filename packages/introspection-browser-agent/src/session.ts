@@ -227,7 +227,10 @@ export class BrowserSession {
           { text: opts.text },
           tab.sessionId,
         );
-        const done = (await this.call(tab, "commitType", [opts.element])) as {
+        const done = (await this.call(tab, "commitType", [
+          opts.element,
+          opts.text,
+        ])) as {
           value?: string;
         };
         await this.pageSettle(tab, opts.element);
