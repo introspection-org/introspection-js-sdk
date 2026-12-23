@@ -40,7 +40,12 @@ export const PAGE_SCRIPT = String.raw`(() => {
 
   const rendered = (e) => {
     if (e.closest("[aria-hidden=true],[inert]")) return false;
-    if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+    if (e.checkVisibility && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) {
+      // A styled checkbox or radio is a transparent input over a drawn one.
+      const styled = e.tagName === "INPUT" && ["checkbox", "radio"].includes(e.type) && e.parentElement;
+      if (!styled || !e.checkVisibility({ checkVisibilityCSS: true }) ||
+        !styled.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
+    }
     const r = e.getBoundingClientRect();
     return r.width >= 1 && r.height >= 1;
   };

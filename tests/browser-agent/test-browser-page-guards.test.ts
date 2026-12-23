@@ -37,6 +37,9 @@ const PAGE = `<!doctype html><html><head><title>Guards</title>
 <ul id="suggestions" role="listbox"></ul>
 <input aria-label="Upgrading search" oninput="upgrade(this)">
 <input aria-label="Vanishing field" oninput="this.remove()">
+<div><input type="radio" name="stops" id="nonstop" style="opacity:0;margin:0;width:20px;height:20px"
+  onchange="log('nonstop')"><label for="nonstop">Nonstop only</label></div>
+<div style="opacity:0"><input type="radio" name="stops" aria-label="Fading out"></div>
 <p id="log">nothing yet</p>
 <p class="far">Below the fold</p>
 <button>Far away</button>
@@ -164,6 +167,18 @@ describe.skipIf(!chrome)("browser.v1 guards on Chromium", () => {
     expect(o.elements.some((e) => e.role === "button" && e.name === "13")).toBe(
       true,
     );
+  });
+
+  it("offers a radio drawn over a transparent input, but not one in a hidden panel", async () => {
+    const o = await session.observe({ scope: "viewport" });
+    const radios = o.elements.filter((e) => e.role === "radio");
+    expect(radios.map((e) => e.name)).toEqual(["Nonstop only"]);
+
+    await session.act({ action: "click", element: radios[0]!.element });
+
+    const after = await session.observe();
+    expect(after.text).toContain("nonstop");
+    expect(row(after, "Nonstop only").checked).toBe(true);
   });
 
   it("lists only enabled options and selects by value between equal labels", async () => {
