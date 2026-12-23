@@ -77,7 +77,8 @@ export async function openLiveView(
   const fit = (sessionId: string) =>
     cdp.send(
       "Emulation.setDeviceMetricsOverride",
-      { ...size, deviceScaleFactor: 1, mobile: false },
+      // 0 keeps the scale Chromium was started with, which a screencast needs to be sharp.
+      { ...size, deviceScaleFactor: 0, mobile: false },
       sessionId,
     );
   const cast = (sessionId: string) =>
