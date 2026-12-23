@@ -70,6 +70,25 @@ export function hostAllowed(url: string, allowedDomains?: string[]): boolean {
 }
 
 /**
+ * Matches the end of a load. Chrome can move a tab to another process for a
+ * new site without reporting the load event, so `frameId` finishing counts
+ * too, once a load has `started`. A tab's main frame has its target's id.
+ */
+function loadEnded(
+  tab: Tab,
+  frameId = tab.targetId,
+  started = false,
+): (e: CdpEvent) => boolean {
+  return (e) => {
+    if (e.sessionId !== tab.sessionId) return false;
+    if (e.method === "Page.loadEventFired") return true;
+    if (e.params?.frameId !== frameId) return false;
+    if (e.method === "Page.frameStartedNavigating") started = true;
+    return started && e.method === "Page.frameStoppedLoading";
+  };
+}
+
+/**
  * A connection to one browser over raw CDP, with the `browser.v1` page
  * script installed in every tab it attaches to. Works against any CDP
  * endpoint: the platform's sidecar or edge, a local Chrome, or a hosted
@@ -397,13 +416,9 @@ export class BrowserSession {
     }
     const tab = this.tab(opts.tab_id);
     const loaded = this.cdp
-      .waitFor(
-        (e) =>
-          e.method === "Page.loadEventFired" && e.sessionId === tab.sessionId,
-        20_000,
-      )
+      .waitFor(loadEnded(tab), 20_000)
       .catch(() => undefined);
-    const nav = await this.cdp.send<{ errorText?: string }>(
+    const nav = await this.cdp.send<{ errorText?: string; loaderId?: string }>(
       "Page.navigate",
       { url: opts.url },
       tab.sessionId,
@@ -414,7 +429,8 @@ export class BrowserSession {
         `navigation failed: ${nav.errorText}`,
       );
     }
-    await loaded;
+    // Without a loader the page only scrolled to a fragment, and nothing loads.
+    if (nav.loaderId) await loaded;
     this.activeTab = tab.targetId;
     return {
       tab_id: tab.targetId,
@@ -650,15 +666,14 @@ export class BrowserSession {
             e.method === "Page.frameNavigated"),
         quietMs,
       )
-      .then(() => true)
-      .catch(() => false);
+      .catch(() => undefined);
     if (started) {
+      const { frameId, frame } = started.params as {
+        frameId?: string;
+        frame?: { id: string };
+      };
       await this.cdp
-        .waitFor(
-          (e) =>
-            e.sessionId === tab.sessionId && e.method === "Page.loadEventFired",
-          limit,
-        )
+        .waitFor(loadEnded(tab, frameId ?? frame?.id, true), limit)
         .catch(() => undefined);
     }
   }
