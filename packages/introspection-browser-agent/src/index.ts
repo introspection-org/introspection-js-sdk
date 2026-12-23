@@ -1,5 +1,7 @@
 export { CdpConnection, resolveCdpUrl } from "./cdp.js";
 export type { CdpConnectOptions, CdpError, CdpEvent } from "./cdp.js";
+export { launchBrowser } from "./launch.js";
+export type { LaunchedBrowser, LaunchOptions } from "./launch.js";
 export { PAGE_SCRIPT, PAGE_SCRIPT_VERSION } from "./page-script.js";
 export { BrowserSession, hostAllowed } from "./session.js";
 export type { BrowserSessionOptions } from "./session.js";
@@ -12,6 +14,13 @@ export type {
   RecordingLine,
   RecordingOptions,
 } from "./recording.js";
+export { captureState, loadState, summarizeState } from "./storage-state.js";
+export type {
+  StorageState,
+  StorageStateOptions,
+  StorageStateSummary,
+  StoredCookie,
+} from "./storage-state.js";
 export { renderTable } from "./table.js";
 export { traceModelCall, USAGE_MISSING } from "./telemetry.js";
 export type { DriverTelemetry, ModelCall, ModelUsage } from "./telemetry.js";

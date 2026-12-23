@@ -50,6 +50,46 @@ profile:
 Inside an Introspection task, the platform's browser is at
 `INTROSPECTION_TASK_BROWSER_CDP_URL`.
 
+## Sign in as a person
+
+`launchBrowser` opens a visible Chrome on a profile of its own, never the
+person's everyday one. They sign in themselves; `captureState` then reads the
+session for the sites they agreed to, and `loadState` signs another browser in
+with it:
+
+```ts
+import {
+  captureState,
+  launchBrowser,
+  loadState,
+  summarizeState,
+} from "@introspection-sdk/browser-agent";
+
+const domains = ["travel.example.com"];
+const local = await launchBrowser({
+  profile: "travel",
+  url: "https://travel.example.com/login",
+});
+// …once they say they are signed in:
+const state = await captureState(local.endpoint, { domains });
+console.log(summarizeState(state)); // sites, cookie count and expiry, no values
+await local.close();
+
+await loadState(process.env.INTROSPECTION_TASK_BROWSER_CDP_URL!, state, {
+  domains,
+});
+```
+
+- **Treat the state like a password.** Whoever holds it is signed in as that
+  person. Encrypt it at rest and never log it.
+- It holds cookies and local storage. A sign-in kept in session storage or
+  IndexedDB does not carry over.
+- `loadState` refuses a state for a site outside `domains`.
+- Some sites tie a session to the device or network it began on, and will ask
+  for the sign-in again. Drive the local browser directly for those.
+- `loadState` takes any CDP endpoint. For Browserbase, load it into a session
+  created with a Context and `persist: true`, and the Context keeps it.
+
 ## Drive it yourself
 
 Search DuckDuckGo and read the results. Every action goes to an element a
