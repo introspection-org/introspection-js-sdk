@@ -15,6 +15,7 @@ import {
 } from "@introspection-sdk/browser-agent";
 import { findChrome, launchChrome, type LaunchedChrome } from "./chrome";
 
+const require = createRequire(import.meta.url);
 const chrome = findChrome();
 const META = 4;
 const SNAPSHOT = 2;
@@ -117,6 +118,29 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
     expect(text).toContain("recorder visible: false");
     expect(lines.filter((l) => l.event.type === SNAPSHOT)).toHaveLength(2);
     expect(errors).toEqual([]);
+  });
+
+  it("does not throw inside the page for every element", async () => {
+    // rrweb catches these itself, so only a debugger sees them.
+    let thrown = 0;
+    const tab = [...session["tabs"].values()][0]!;
+    const off = session["cdp"].on((event) => {
+      if (event.method !== "Debugger.paused") return;
+      thrown++;
+      void session["cdp"].send("Debugger.resume", {}, tab.sessionId);
+    });
+    await session["cdp"].send("Debugger.enable", {}, tab.sessionId);
+    await session["cdp"].send(
+      "Debugger.setPauseOnExceptions",
+      { state: "all" },
+      tab.sessionId,
+    );
+    const recording = await start();
+    await recording.stop();
+    await session["cdp"].send("Debugger.disable", {}, tab.sessionId);
+    off();
+    expect(linesOf(chunks).some((l) => l.event.type === SNAPSHOT)).toBe(true);
+    expect(thrown).toBe(0);
   });
 
   it("never sends what is typed", async () => {
@@ -235,10 +259,7 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
     const events = linesOf(chunks).map((l) => l.event);
 
     const player = readFileSync(
-      join(
-        dirname(createRequire(import.meta.url).resolve("rrweb")),
-        "../umd/rrweb.min.js",
-      ),
+      join(dirname(require.resolve("rrweb")), "../umd/rrweb.min.js"),
       "utf8",
     );
     const cdp = await CdpConnection.connect(browser.endpoint);

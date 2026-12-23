@@ -6,6 +6,7 @@ import { gzip } from "node:zlib";
 import type { CdpConnection, CdpEvent } from "./cdp.js";
 
 const compress = promisify(gzip);
+const require = createRequire(import.meta.url);
 
 const WORLD = "introspection-recording";
 const BINDING = "__introspectionRecord";
@@ -72,10 +73,7 @@ let recorderSource: Promise<string> | undefined;
 
 function loadRecorder(): Promise<string> {
   recorderSource ??= readFile(
-    join(
-      dirname(createRequire(import.meta.url).resolve("@rrweb/record")),
-      "../umd/record.min.js",
-    ),
+    join(dirname(require.resolve("@rrweb/record")), "../umd/record.min.js"),
     "utf8",
   );
   return recorderSource;
@@ -88,6 +86,10 @@ function pageRecorder(source: string, maskText: boolean): string {
   });
   return `(() => {
   if (window !== window.top || globalThis.__introspectionRecorder) return;
+  // Null in an isolated world, where rrweb reads it for every element. Each read
+  // throws, which makes a snapshot of a large page about ten times slower.
+  if (!globalThis.customElements)
+    Object.defineProperty(globalThis, "customElements", { value: { get() {} } });
   ${source};
   const { record } = globalThis.rrwebRecord;
   const send = globalThis.${BINDING};
