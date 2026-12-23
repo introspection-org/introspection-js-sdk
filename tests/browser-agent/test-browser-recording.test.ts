@@ -207,6 +207,30 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
     expect(JSON.stringify(popupSnapshots())).toContain("Page one");
   });
 
+  it("hands over one chunk per flush, and none when nothing changed", async () => {
+    const recording = await start();
+    await click("Add row");
+    expect(chunks).toEqual([]);
+    await recording.flush();
+    expect(chunks).toHaveLength(1);
+    expect(JSON.stringify(linesOf(chunks))).toContain("row added");
+    await recording.flush();
+    await recording.stop();
+    expect(chunks).toHaveLength(1);
+  });
+
+  it("hands over a chunk before its buffer fills", async () => {
+    const recording = await start();
+    await recording.flush();
+    const snapshot = gunzipSync(chunks[0]!.data).length;
+    await recording.stop();
+    chunks = [];
+    const small = await start({ maxBufferBytes: Math.ceil(snapshot * 1.5) });
+    await until(() => chunks.length > 0);
+    await small.stop();
+    expect(errors).toEqual([]);
+  });
+
   it("hands over chunks on a timer, without the agent acting", async () => {
     const recording = await start({ flushMs: 50 });
     await until(() => chunks.length > 0);

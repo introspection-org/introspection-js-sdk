@@ -44,7 +44,10 @@ export interface RecordingOptions {
   onChunk(chunk: RecordingChunk): Promise<void>;
   /** Told of every chunk lost and every page that could not be recorded. */
   onError(error: Error): void;
-  /** How often a chunk is handed over. Default 10 seconds. */
+  /**
+   * Also hands over a chunk this often, if anything changed. Default: only on
+   * `flush`, on `stop` and when half the buffer is used.
+   */
   flushMs?: number;
   /** Most uncompressed text held in memory before events are dropped. Default 16 MiB. */
   maxBufferBytes?: number;
@@ -53,6 +56,8 @@ export interface RecordingOptions {
 }
 
 export interface Recording {
+  /** Hands over what was captured so far, once it is stored or lost. */
+  flush(): Promise<void>;
   /** Stops capturing and hands over what is left. */
   stop(): Promise<void>;
 }
@@ -137,7 +142,8 @@ export class Recorder implements Recording {
   private stopped = false;
   private delivery: Promise<void> = Promise.resolve();
   private readonly tabs = new Map<string, TabState>();
-  private readonly timer: NodeJS.Timeout;
+  private readonly timer: NodeJS.Timeout | undefined;
+  private readonly maxBufferBytes: number;
   private readonly off: () => void;
 
   private constructor(
@@ -146,8 +152,11 @@ export class Recorder implements Recording {
     private readonly options: RecordingOptions,
   ) {
     this.off = cdp.on((event) => this.onCdpEvent(event));
-    this.timer = setInterval(() => this.flush(), options.flushMs ?? 10_000);
-    this.timer.unref();
+    this.maxBufferBytes = options.maxBufferBytes ?? 16 * 1024 * 1024;
+    if (options.flushMs !== undefined) {
+      this.timer = setInterval(() => void this.flush(), options.flushMs);
+      this.timer.unref();
+    }
   }
 
   static async create(
@@ -198,8 +207,7 @@ export class Recorder implements Recording {
       }),
     );
     this.off();
-    this.flush();
-    await this.delivery;
+    await this.flush();
   }
 
   private onCdpEvent({ method, params, sessionId }: CdpEvent): void {
@@ -211,8 +219,7 @@ export class Recorder implements Recording {
     // A new page starts with its own snapshot, so it plays without the old one.
     if (type === META) tab.broken = false;
     if (tab.broken) return;
-    const limit = this.options.maxBufferBytes ?? 16 * 1024 * 1024;
-    if (this.buffered + payload.length > limit) {
+    if (this.buffered + payload.length > this.maxBufferBytes) {
       tab.broken = true;
       this.options.onError(
         new Error(`recording buffer full; tab ${tab.targetId} has a gap`),
@@ -224,10 +231,12 @@ export class Recorder implements Recording {
     );
     this.times.push(timestamp);
     this.buffered += payload.length;
+    if (this.buffered - this.delivering > this.maxBufferBytes / 2)
+      void this.flush();
   }
 
-  private flush(): void {
-    if (this.lines.length === 0) return;
+  flush(): Promise<void> {
+    if (this.lines.length === 0) return this.delivery;
     const { lines, times, buffered: pending } = this;
     const bytes = pending - this.delivering;
     this.lines = [];
@@ -253,6 +262,7 @@ export class Recorder implements Recording {
       this.delivering -= bytes;
       if (!this.stopped) await this.mend();
     });
+    return this.delivery;
   }
 
   /** Starts each broken tab's stream again from a snapshot of its page. */

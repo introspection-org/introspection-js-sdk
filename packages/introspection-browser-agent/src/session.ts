@@ -516,6 +516,7 @@ export class BrowserSession {
     this.recorder = recorder;
     for (const tab of this.tabs.values()) await recorder.add(tab);
     return {
+      flush: () => recorder.flush(),
       stop: async () => {
         await recorder.stop();
         if (this.recorder === recorder) this.recorder = null;
