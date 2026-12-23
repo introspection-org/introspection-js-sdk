@@ -2,9 +2,19 @@ import type { LiveViewInput, LiveViewOutput } from "@introspection-sdk/types";
 import { CdpConnection, type CdpConnectOptions } from "./cdp.js";
 
 export interface LiveViewOptions extends CdpConnectOptions {
-  send: (message: LiveViewOutput) => void;
-  /** Opened first: the site's sign-in page. */
+  /** May return a promise: the next frame waits for it, so a slow reader never falls behind. */
+  send: (message: LiveViewOutput) => void | Promise<void>;
+  /**
+   * Lets the person use the browser, and fits the page to their view. Without
+   * it nothing about the browser changes, so an agent can be watched at work.
+   */
+  control?: boolean;
+  /** Opened first, with `control`: the site's sign-in page. */
   url?: string;
+  /** The widest a frame may be while watching. Default 1280. */
+  maxWidth?: number;
+  /** The least time between frames, for a small preview. Default 0. */
+  frameIntervalMs?: number;
   onError?: (error: Error) => void;
 }
 
@@ -31,14 +41,17 @@ function text(value: unknown, max: number): string {
 }
 
 /**
- * Shows a browser to a person and takes their input: the page as images one
- * way, and mouse, keys and text the other. A window the page opens, such as a
- * single sign-on pop-up, takes its place until it closes.
+ * Shows a browser to a person as images, and with `control` takes their mouse,
+ * keys and text. The newest tab is shown, so a single sign-on pop-up takes the
+ * page's place until it closes.
  */
 export async function openLiveView(
   endpoint: string,
   options: LiveViewOptions,
 ): Promise<LiveView> {
+  const { control = false, maxWidth = 1_280, frameIntervalMs = 0 } = options;
+  if (options.url && !control)
+    throw new Error("live view: opening a page needs control");
   const cdp = await CdpConnection.connect(endpoint, options);
   /** Tabs in the order they opened; the last one is shown. */
   const tabs: {
@@ -52,10 +65,12 @@ export async function openLiveView(
   let closed = false;
   // One at a time and in order, so keys arrive as they were typed.
   let queue: Promise<unknown> = Promise.resolve();
+  const failed = (err: unknown) => {
+    if (!closed) options.onError?.(err as Error);
+  };
+  const send = async (message: LiveViewOutput) => options.send(message);
   const inOrder = (work: () => Promise<unknown>) => {
-    queue = queue.then(work).catch((err: unknown) => {
-      if (!closed) options.onError?.(err as Error);
-    });
+    queue = queue.then(work).catch(failed);
     return queue;
   };
 
@@ -68,7 +83,11 @@ export async function openLiveView(
   const cast = (sessionId: string) =>
     cdp.send(
       "Page.startScreencast",
-      { format: "jpeg", quality: 80, everyNthFrame: 1 },
+      {
+        format: "jpeg",
+        quality: 80,
+        ...(control ? {} : { maxWidth, maxHeight: maxWidth }),
+      },
       sessionId,
     );
   const show = async (sessionId: string | undefined) => {
@@ -78,13 +97,15 @@ export async function openLiveView(
     if (before && tabs.some((tab) => tab.sessionId === before))
       await cdp.send("Page.stopScreencast", {}, before);
     if (!sessionId) return;
-    await cdp.send("Page.bringToFront", {}, sessionId);
-    await fit(sessionId);
+    if (control) {
+      await cdp.send("Page.bringToFront", {}, sessionId);
+      await fit(sessionId);
+    }
     await cast(sessionId);
     const { frameTree } = await cdp.send<{
       frameTree: { frame: { url: string } };
     }>("Page.getFrameTree", {}, sessionId);
-    options.send({ type: "page", url: frameTree.frame.url });
+    await send({ type: "page", url: frameTree.frame.url });
   };
   const attach = async (targetId: string) => {
     if (tabs.some((tab) => tab.targetId === targetId)) return;
@@ -102,23 +123,27 @@ export async function openLiveView(
   const off = cdp.on(({ method, params, sessionId }) => {
     if (closed) return;
     if (method === "Page.screencastFrame") {
-      if (sessionId === shown)
-        options.send({ type: "frame", data: params.data as string });
-      cdp
-        .send(
+      // Chrome sends the next frame only once this one is answered.
+      const answer = async () => {
+        if (sessionId === shown)
+          await send({ type: "frame", data: params.data as string });
+        if (frameIntervalMs > 0)
+          await new Promise((resolve) => setTimeout(resolve, frameIntervalMs));
+        if (closed || !tabs.some((tab) => tab.sessionId === sessionId)) return;
+        await cdp.send(
           "Page.screencastFrameAck",
           { sessionId: params.sessionId },
           sessionId,
-        )
-        // The tab closed between the frame and its answer.
-        .catch(() => undefined);
+        );
+      };
+      answer().catch(failed);
     } else if (method === "Page.frameNavigated" && sessionId === shown) {
       const { url, parentId } = params.frame as {
         url: string;
         parentId?: string;
       };
-      if (!parentId) options.send({ type: "page", url });
-    } else if (method === "Page.javascriptDialogOpening") {
+      if (!parentId) send({ type: "page", url }).catch(failed);
+    } else if (control && method === "Page.javascriptDialogOpening") {
       // A dialog is not in the picture, and the page waits until it is answered.
       void cdp
         .send(
@@ -126,14 +151,15 @@ export async function openLiveView(
           { accept: params.type === "alert" || params.type === "beforeunload" },
           sessionId,
         )
-        .catch((err: unknown) => options.onError?.(err as Error));
+        .catch(failed);
     } else if (method === "Target.targetCreated") {
       const { targetId, type, openerId } = params.targetInfo as {
         targetId: string;
         type: string;
         openerId?: string;
       };
-      if (type === "page" && openerId) void inOrder(() => attach(targetId));
+      if (type === "page" && (openerId || !control))
+        void inOrder(() => attach(targetId));
     } else if (method === "Target.targetDestroyed") {
       const at = tabs.findIndex((tab) => tab.targetId === params.targetId);
       if (at < 0) return;
@@ -143,11 +169,12 @@ export async function openLiveView(
   });
 
   const input = async (message: LiveViewInput) => {
+    if (!control) throw new Error("live view: this view is only for watching");
     const tab = tabs.find(({ sessionId }) => sessionId === shown);
     if (!tab) return;
     const { sessionId } = tab;
     // A click can close its own window, and Chrome then never answers it.
-    const send = (method: string, params: Record<string, unknown>) =>
+    const act = (method: string, params: Record<string, unknown>) =>
       Promise.race([cdp.send(method, params, sessionId), tab.gone]);
     switch (message.type) {
       case "pointer": {
@@ -155,7 +182,7 @@ export async function openLiveView(
           throw new Error("live view: unknown pointer action");
         if (!Object.hasOwn(BUTTONS, message.button))
           throw new Error("live view: unknown button");
-        return send("Input.dispatchMouseEvent", {
+        return act("Input.dispatchMouseEvent", {
           type: {
             down: "mousePressed",
             up: "mouseReleased",
@@ -169,7 +196,7 @@ export async function openLiveView(
         });
       }
       case "wheel":
-        return send("Input.dispatchMouseEvent", {
+        return act("Input.dispatchMouseEvent", {
           type: "mouseWheel",
           x: number(message.x, 0, 1) * size.width,
           y: number(message.y, 0, 1) * size.height,
@@ -182,7 +209,7 @@ export async function openLiveView(
         const modifiers = number(message.modifiers, 0, 15);
         // Ctrl or Command with A, as the person's own machine spells it.
         const selectAll = key.toLowerCase() === "a" && (modifiers & 6) !== 0;
-        return send("Input.dispatchKeyEvent", {
+        return act("Input.dispatchKeyEvent", {
           type: down ? (key === "Enter" ? "keyDown" : "rawKeyDown") : "keyUp",
           key,
           code: text(message.code, 32),
@@ -196,13 +223,13 @@ export async function openLiveView(
         const typed = text(message.text, MAX_TEXT);
         // One character is a key press, which some sign-in pages listen for.
         if ([...typed].length !== 1)
-          return send("Input.insertText", { text: typed });
-        await send("Input.dispatchKeyEvent", {
+          return act("Input.insertText", { text: typed });
+        await act("Input.dispatchKeyEvent", {
           type: "keyDown",
           key: typed,
           text: typed,
         });
-        return send("Input.dispatchKeyEvent", { type: "keyUp", key: typed });
+        return act("Input.dispatchKeyEvent", { type: "keyUp", key: typed });
       }
       case "resize":
         size = {
@@ -223,21 +250,24 @@ export async function openLiveView(
     closed = true;
     off();
     cdp.close();
-    options.send({ type: "closed" });
+    void send({ type: "closed" }).catch(() => undefined);
   };
   try {
     await cdp.send("Target.setDiscoverTargets", { discover: true });
     const { targetInfos } = await cdp.send<{
       targetInfos: { targetId: string; type: string }[];
     }>("Target.getTargets");
-    const page =
-      targetInfos.find((target) => target.type === "page")?.targetId ??
-      (
-        await cdp.send<{ targetId: string }>("Target.createTarget", {
+    const pages = targetInfos.filter((target) => target.type === "page");
+    if (pages.length === 0 && control)
+      pages.push({
+        type: "page",
+        ...(await cdp.send<{ targetId: string }>("Target.createTarget", {
           url: "about:blank",
-        })
-      ).targetId;
-    await attach(page);
+        })),
+      });
+    // Chrome lists the newest first, and the last one attached is shown.
+    for (const { targetId } of (control ? pages.slice(0, 1) : pages).reverse())
+      await inOrder(() => attach(targetId));
     if (options.url) {
       const { errorText } = await cdp.send<{ errorText?: string }>(
         "Page.navigate",

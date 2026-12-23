@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { LiveViewOutput } from "@introspection-sdk/types";
 import {
+  BrowserSession,
   captureState,
   CdpConnection,
   openLiveView,
@@ -147,6 +148,7 @@ describe.skipIf(!chrome)("live view", { timeout: 60_000 }, () => {
       else early.push(message);
     });
     view = await openLiveView(hosted.endpoint, {
+      control: true,
       url: `${origin}/`,
       onError: (err) => errors.push(err),
       send: (message: LiveViewOutput) => {
@@ -224,5 +226,75 @@ describe.skipIf(!chrome)("live view", { timeout: 60_000 }, () => {
     await expect
       .poll(() => evaluate("document.querySelector('canvas').width"))
       .toBe(640);
+  });
+
+  it("watches an agent's browser without changing it", async () => {
+    const agent = await launchChrome(chrome!);
+    const session = await BrowserSession.connect(agent.endpoint);
+    const size = async () => (await session.screenshot()).width;
+    try {
+      await session.navigate({ url: `${origin}/` });
+      const before = await size();
+      const seen: LiveViewOutput[] = [];
+      const refused: string[] = [];
+      const watching = await openLiveView(agent.endpoint, {
+        maxWidth: 320,
+        send: (message) => void seen.push(message),
+        onError: (err) => refused.push(err.message),
+      });
+      const last = () => seen.filter((m) => m.type === "page").at(-1);
+      await expect.poll(() => seen.some((m) => m.type === "frame")).toBe(true);
+      expect(last()).toEqual({ type: "page", url: `${origin}/` });
+      watching.receive({ type: "text", text: "x" });
+      watching.receive({ type: "resize", width: 400, height: 300 });
+      await expect.poll(() => refused.length).toBe(2);
+      await session.navigate({ url: `${origin}/home` });
+      await expect.poll(last).toEqual({ type: "page", url: `${origin}/home` });
+      expect(await size()).toBe(before);
+      watching.close();
+      expect((await session.observe()).text).toContain("welcome");
+    } finally {
+      session.close();
+      await agent.close();
+    }
+  });
+
+  it("waits for a slow reader instead of queueing frames", async () => {
+    let waiting = 0;
+    let most = 0;
+    let count = 0;
+    const slow = await openLiveView(hosted.endpoint, {
+      send: async (message) => {
+        if (message.type !== "frame") return;
+        count++;
+        most = Math.max(most, ++waiting);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        waiting--;
+      },
+    });
+    const cdp = await CdpConnection.connect(hosted.endpoint);
+    const { targetInfos } = await cdp.send<{
+      targetInfos: { targetId: string; type: string }[];
+    }>("Target.getTargets");
+    const { sessionId } = await cdp.send<{ sessionId: string }>(
+      "Target.attachToTarget",
+      {
+        targetId: targetInfos.find((t) => t.type === "page")!.targetId,
+        flatten: true,
+      },
+    );
+    await cdp.send(
+      "Runtime.evaluate",
+      {
+        expression:
+          "setInterval(() => (document.body.textContent = String(performance.now())), 10)",
+      },
+      sessionId,
+    );
+    await expect.poll(() => count, { timeout: 10_000 }).toBeGreaterThan(5);
+    slow.close();
+    cdp.close();
+    // Chrome allows a few frames in flight, never one per change.
+    expect(most).toBeLessThanOrEqual(4);
   });
 });
