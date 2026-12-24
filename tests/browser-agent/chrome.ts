@@ -149,6 +149,10 @@ export interface FixtureServer {
 export async function serveFixture(): Promise<FixtureServer> {
   const server: Server = createServer((req, res) => {
     res.setHeader("content-type", "text/html");
+    if (req.url === "/moved") {
+      res.writeHead(302, { location: "/second" }).end();
+      return;
+    }
     if (req.url === "/second") {
       res.end(
         "<!doctype html><title>Second</title><p>second page</p><button>Only here</button>",
