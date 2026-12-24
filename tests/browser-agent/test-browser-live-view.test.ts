@@ -111,9 +111,12 @@ describe.skipIf(!chrome)("live view", { timeout: 60_000 }, () => {
           });
           res.end();
         });
+      } else if (req.url === "/to-home") {
+        res.writeHead(302, { location: "/home?code=SECRET3" }).end();
       } else if (req.url === "/app") res.end(APP);
       else if (req.url === "/sso") res.end(SSO);
-      else if (req.url === "/home") res.end("<title>Home</title>welcome");
+      else if (req.url?.startsWith("/home"))
+        res.end("<title>Home</title>welcome");
       else res.end(LOGIN);
     });
     await new Promise<void>((r) => server.listen(0, "127.0.0.1", r));
@@ -233,7 +236,7 @@ describe.skipIf(!chrome)("live view", { timeout: 60_000 }, () => {
     const session = await BrowserSession.connect(agent.endpoint);
     const size = async () => (await session.screenshot()).width;
     try {
-      await session.navigate({ url: `${origin}/` });
+      await session.navigate({ url: `${origin}/home?code=SECRET1#t=SECRET2` });
       const before = await size();
       const seen: LiveViewOutput[] = [];
       const refused: string[] = [];
@@ -248,14 +251,36 @@ describe.skipIf(!chrome)("live view", { timeout: 60_000 }, () => {
       watching.receive({ type: "text", text: "x" });
       watching.receive({ type: "resize", width: 400, height: 300 });
       await expect.poll(() => refused.length).toBe(2);
-      await session.navigate({ url: `${origin}/home` });
-      await expect.poll(last).toEqual({ type: "page", url: `${origin}/home` });
+      const pages = () => seen.filter((m) => m.type === "page");
+      const told = pages().length;
+      await session.navigate({ url: `${origin}/to-home` });
+      await expect.poll(() => pages().length).toBeGreaterThan(told);
+      expect(new Set(pages().map((m) => JSON.stringify(m)))).toEqual(
+        new Set([JSON.stringify({ type: "page", url: `${origin}/` })]),
+      );
       expect(await size()).toBe(before);
       watching.close();
       expect((await session.observe()).text).toContain("welcome");
     } finally {
       session.close();
       await agent.close();
+    }
+  });
+
+  it("tells the person signing in the page's path, never its query", async () => {
+    const own = await launchChrome(chrome!);
+    const urls: string[] = [];
+    const view = await openLiveView(own.endpoint, {
+      control: true,
+      url: `${origin}/to-home`,
+      send: (m) => void (m.type === "page" && urls.push(m.url)),
+    });
+    try {
+      await expect.poll(() => urls.at(-1)).toBe(`${origin}/home`);
+      expect(urls.join()).not.toContain("SECRET");
+    } finally {
+      view.close();
+      await own.close();
     }
   });
 

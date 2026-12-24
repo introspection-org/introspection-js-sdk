@@ -28,6 +28,6 @@ export type LiveViewInput =
 export type LiveViewOutput =
   /** A base64 JPEG of the page. */
   | { type: "frame"; data: string }
-  /** The address to show, so a person can check where they are typing. */
+  /** The address to show, with no query. Someone only watching gets the site alone. */
   | { type: "page"; url: string }
   | { type: "closed" };

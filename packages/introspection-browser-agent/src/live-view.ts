@@ -26,6 +26,8 @@ export interface LiveView {
 }
 
 const MAX_TEXT = 4_096;
+/** CDP's code for a tab that is no longer attached. */
+const SESSION_GONE = -32001;
 const BUTTONS = { none: 0, left: 1, right: 2, middle: 4 } as const;
 
 function number(value: unknown, min: number, max: number): number {
@@ -38,6 +40,18 @@ function text(value: unknown, max: number): string {
   if (typeof value !== "string" || value.length > max)
     throw new Error("live view: short text was expected");
   return value;
+}
+
+/**
+ * What a viewer is told of a page's address. Its query, fragment and login part
+ * never leave: they can carry a credential, and so can the path, which only
+ * the person signing in needs.
+ */
+function shownAddress(address: string, control: boolean): string {
+  if (!URL.canParse(address)) return "about:blank";
+  const { protocol, host, pathname } = new URL(address);
+  if (protocol !== "https:" && protocol !== "http:") return "about:blank";
+  return `${protocol}//${host}${control ? pathname : "/"}`;
 }
 
 /**
@@ -106,7 +120,10 @@ export async function openLiveView(
     const { frameTree } = await cdp.send<{
       frameTree: { frame: { url: string } };
     }>("Page.getFrameTree", {}, sessionId);
-    await send({ type: "page", url: frameTree.frame.url });
+    await send({
+      type: "page",
+      url: shownAddress(frameTree.frame.url, control),
+    });
   };
   const attach = async (targetId: string) => {
     if (tabs.some((tab) => tab.targetId === targetId)) return;
@@ -137,13 +154,17 @@ export async function openLiveView(
           sessionId,
         );
       };
-      answer().catch(failed);
+      answer().catch((err: { code?: number }) => {
+        // The tab closed before its last frame was answered.
+        if (err.code !== SESSION_GONE) failed(err);
+      });
     } else if (method === "Page.frameNavigated" && sessionId === shown) {
       const { url, parentId } = params.frame as {
         url: string;
         parentId?: string;
       };
-      if (!parentId) send({ type: "page", url }).catch(failed);
+      if (!parentId)
+        send({ type: "page", url: shownAddress(url, control) }).catch(failed);
     } else if (control && method === "Page.javascriptDialogOpening") {
       // A dialog is not in the picture, and the page waits until it is answered.
       void cdp
