@@ -123,6 +123,14 @@ export async function runDriverLadder(
     }
     if (options.signal?.aborted) return finish("aborted");
     const record: StepRecord = { ...decision, driver: driver.name };
+    // The record reaches the next model request and the caller; the value is for the page alone.
+    if (
+      record.text !== undefined &&
+      observation.elements.some(
+        (e) => e.element === record.element && e.role === "password",
+      )
+    )
+      record.text = "(set)";
     if (decision.escalated) escalations += 1;
 
     if (decision.op === "done") {
