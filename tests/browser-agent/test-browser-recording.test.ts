@@ -313,6 +313,38 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
     expect(JSON.stringify(popupSnapshots())).toContain("Page one");
   });
 
+  it("leaves out a tab a person opens in the same browser", async () => {
+    const recording = await start();
+    const known = (await session.tabList()).length;
+    const { webSocketDebuggerUrl } = (await (
+      await fetch(`${browser.endpoint}/json/version`)
+    ).json()) as { webSocketDebuggerUrl: string };
+    const person = new WebSocket(webSocketDebuggerUrl);
+    await new Promise((r) => person.addEventListener("open", r));
+    person.send(
+      JSON.stringify({
+        id: 1,
+        method: "Target.createTarget",
+        params: { url: `${url}two` },
+      }),
+    );
+    let theirs: string | undefined;
+    for (let i = 0; i < 100 && !theirs; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      const tabs = await session.tabList();
+      theirs = tabs.slice(known).find((t) => t.url.endsWith("two"))?.tab_id;
+    }
+    await session.observe();
+    await recording.flush();
+    expect(theirs).toBeDefined();
+    expect(JSON.stringify(linesOf(chunks))).not.toContain("Page two");
+
+    await session.observe({ tab_id: theirs });
+    await recording.stop();
+    person.close();
+    expect(JSON.stringify(linesOf(chunks))).toContain("Page two");
+  });
+
   it("hands over one chunk per flush, and none when nothing changed", async () => {
     const recording = await start();
     await click("Add row");
