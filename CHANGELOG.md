@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.69.1](https://github.com/introspection-org/introspection-js-sdk/compare/v0.69.0...v0.69.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **pi:** install OpenTelemetry's API where the host brings none ([#719](https://github.com/introspection-org/introspection-js-sdk/issues/719)) ([682e0e1](https://github.com/introspection-org/introspection-js-sdk/commit/682e0e1ca1c8bc312c25d3074edef3bbb89a0ace))
+
 ## [0.69.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.68.0...v0.69.0) (2026-12-24)
 
 
