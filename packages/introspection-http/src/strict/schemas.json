@@ -1893,16 +1893,6 @@
       },
       "additionalProperties": false
     },
-    "Paginated<Browser>": {
-      "type": "object",
-      "properties": {
-        "count": {},
-        "next": {},
-        "records": { "type": "array", "items": { "$ref": "#/$defs/Browser" } },
-        "total_count": {}
-      },
-      "additionalProperties": false
-    },
     "Paginated<Connector>": {
       "type": "object",
       "properties": {
@@ -3402,7 +3392,6 @@
       "$ref": "#/$defs/Paginated<ApplicationSecret>"
     },
     "Paginated<Approval>": { "$ref": "#/$defs/Paginated<Approval>" },
-    "Paginated<Browser>": { "$ref": "#/$defs/Paginated<Browser>" },
     "Paginated<Connector>": { "$ref": "#/$defs/Paginated<Connector>" },
     "Paginated<Conversation>": { "$ref": "#/$defs/Paginated<Conversation>" },
     "Paginated<Credential>": { "$ref": "#/$defs/Paginated<Credential>" },
