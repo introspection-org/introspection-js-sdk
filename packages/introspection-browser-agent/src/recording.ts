@@ -1,3 +1,4 @@
+import { createHmac, randomBytes } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
@@ -12,6 +13,25 @@ const WORLD = "introspection-recording";
 const BINDING = "__introspectionRecord";
 /** rrweb's event type that opens a page or a fresh snapshot. */
 const META = 4;
+
+/** rrweb's event type for what a recorder adds of its own. */
+const CUSTOM = 5;
+
+/** The tag of a custom event that holds a file the page loaded. */
+export const ASSET_TAG = "introspection.asset";
+/** Larger files are left out: a gap in a replay costs less than their size. */
+const MAX_ASSET_BYTES = 2 * 1024 * 1024;
+const MAX_ASSETS_BYTES = 32 * 1024 * 1024;
+const ASSET_TYPES = new Set(["Image", "Font", "Stylesheet"]);
+
+/** The payload of an `ASSET_TAG` event, so a player never asks the site for it. */
+export interface RecordedAsset {
+  /** As events write it: no query, but a fingerprint of the one it had. */
+  url: string;
+  type: "Image" | "Font" | "Stylesheet";
+  /** A stylesheet's text, its addresses absolute; anything else as a `data:` URL. */
+  body: string;
+}
 
 /** One change to a page, in rrweb's own format. */
 export interface RecordedEvent {
@@ -51,7 +71,10 @@ export interface RecordingOptions {
   flushMs?: number;
   /** Most uncompressed text held in memory before events are dropped. Default 16 MiB. */
   maxBufferBytes?: number;
-  /** Replaces page text with asterisks too. Input values always are. */
+  /**
+   * Replaces page text with asterisks too, and leaves out images and fonts,
+   * which can show it. Input values always are masked.
+   */
   maskText?: boolean;
 }
 
@@ -65,6 +88,11 @@ export interface Recording {
 export interface RecordedTab {
   targetId: string;
   sessionId: string;
+}
+
+interface AssetRequest {
+  url: string;
+  type: RecordedAsset["type"];
 }
 
 interface TabState extends RecordedTab {
@@ -104,19 +132,115 @@ const PARAMETER = /\?[\w.%[\]-]*=|&[\w%][\w.%[\]-]*=|#[\w.%-]+=/;
 const RELATIVE_URL_TAIL =
   /("(?:href|xlink:href|src|action|formaction|poster|background|cite|ping)":"(?!data:|#)[^"\\?#]*)[?#](?:[^"\\]|\\.)*"/g;
 
+/** What a page loads a file by. A link's address is also one; nothing shows it. */
+const FILE_URL =
+  /("(?:src|href|xlink:href|poster)":")(https?:\/\/[^"\\]*)(?=")/g;
+const SRCSET = /("(?:srcset|imagesrcset)":")([^"\\]*)(?=")/g;
+/** Stands for a fingerprint's `#` until every pass is done, so none removes it. */
+const MARK = "\uffff";
+
+/**
+ * Tells apart two addresses that differ only in the query `stripUrls` removes,
+ * as every thumbnail of an image search does. Keyed for one recording and the
+ * key is never stored, so a fingerprint gives nothing of the query away.
+ */
+type Fingerprint = (url: string) => string;
+
+function fingerprints(): Fingerprint {
+  const key = randomBytes(32);
+  return (url) => {
+    if (!url.includes("?")) return "";
+    let href = url;
+    try {
+      const parsed = new URL(url);
+      parsed.hash = "";
+      if (!parsed.search) return "";
+      href = parsed.href;
+    } catch {
+      return "";
+    }
+    const digest = createHmac("sha256", key).update(href).digest("base64url");
+    return `${MARK}a=${digest.slice(0, 22)}`;
+  };
+}
+
+const withoutTail = (url: string): string => url.replace(/[?#].*$/s, "");
+
 /** Drops what can carry a credential from every URL in an event's JSON. */
-function stripUrls(json: string): string {
+function stripUrls(json: string, fingerprint: Fingerprint): string {
+  const strip = (url: string) => withoutTail(url) + fingerprint(url);
   return json
+    .replace(FILE_URL, (_, key: string, url: string) => key + strip(url))
+    .replace(
+      SRCSET,
+      (_, key: string, set: string) =>
+        key + set.replace(/https?:\/\/\S+/g, (url) => strip(url)),
+    )
     .replace(WHOLE_URL, '"$1"')
     .replace(EMBEDDED_URL, (run, ...groups: (string | undefined)[]) => {
       const css = groups.slice(0, 3).find((group) => group !== undefined);
-      if (css !== undefined) return css;
+      if (css !== undefined)
+        return css + fingerprint(run.replace(/^url\(\s*(?:\\"|')?/i, ""));
       const host = run.indexOf("//");
       const tail = host < 0 ? -1 : run.slice(host).search(/[?#]/);
       const cut = tail < 0 ? run.search(PARAMETER) : host + tail;
       return cut < 0 ? run : run.slice(0, cut);
     })
-    .replace(RELATIVE_URL_TAIL, '$1"');
+    .replace(RELATIVE_URL_TAIL, '$1"')
+    .replaceAll(`${MARK}a=`, "#a=");
+}
+
+/** A stylesheet's own addresses are relative to it, which a replay cannot tell. */
+function absoluteCss(css: string, base: string): string {
+  return css.replace(/url\(([^()]*)\)/gi, (whole, inner: string) => {
+    const url = inner.trim().replace(/^(["'])(.*)\1$/s, "$2");
+    if (!url || /^(?:data:|#)/i.test(url)) return whole;
+    try {
+      return `url("${new URL(url, base).href}")`;
+    } catch {
+      return whole;
+    }
+  });
+}
+
+/** rrweb already copies a stylesheet from the page's own site. */
+function wanted(
+  type: string,
+  url: string,
+  page: string,
+): type is RecordedAsset["type"] {
+  if (!ASSET_TYPES.has(type) || !/^https?:/.test(url)) return false;
+  return type !== "Stylesheet" || originOf(url) !== originOf(page);
+}
+
+function originOf(url: string): string | null {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+/** The type comes from the bytes: a site can label a file anything. */
+function dataUrl(bytes: Buffer, type: "Image" | "Font"): string {
+  const head = bytes.subarray(0, 12).toString("latin1");
+  const mime =
+    type === "Font"
+      ? "font/woff2"
+      : head.startsWith("\x89PNG")
+        ? "image/png"
+        : head.startsWith("GIF8")
+          ? "image/gif"
+          : head.startsWith("\xff\xd8")
+            ? "image/jpeg"
+            : head.startsWith("RIFF")
+              ? "image/webp"
+              : head.slice(4, 8) === "ftyp"
+                ? "image/avif"
+                : head.startsWith("\0\0\x01\0")
+                  ? "image/x-icon"
+                  : "image/svg+xml";
+  return `data:${mime};base64,${bytes.toString("base64")}`;
 }
 
 let recorderSource: Promise<string> | undefined;
@@ -169,6 +293,13 @@ export class Recorder implements Recording {
   private stopped = false;
   private delivery: Promise<void> = Promise.resolve();
   private readonly tabs = new Map<string, TabState>();
+  private readonly fingerprint = fingerprints();
+  /** Files being fetched by the page, by request. A redirect keeps the first address. */
+  private readonly requests = new Map<string, AssetRequest>();
+  /** Addresses of the files held already. */
+  private readonly assets = new Set<string>();
+  private assetBytes = 0;
+  private readonly reading = new Set<Promise<void>>();
   private readonly timer: NodeJS.Timeout | undefined;
   private readonly maxBufferBytes: number;
   private readonly off: () => void;
@@ -215,6 +346,7 @@ export class Recorder implements Recording {
         tab.sessionId,
       );
       state.script = identifier;
+      if (!this.options.maskText) await this.watchAssets(tab);
     } catch (err) {
       this.tabs.delete(tab.sessionId);
       this.options.onError(
@@ -223,6 +355,115 @@ export class Recorder implements Recording {
         ),
       );
     }
+  }
+
+  /** From here on by what the page loads; until now by what it holds. */
+  private async watchAssets(tab: RecordedTab): Promise<void> {
+    await this.cdp.send("Network.enable", {}, tab.sessionId);
+    const { frameTree } = await this.cdp.send<{
+      frameTree: {
+        frame: { id: string; url: string };
+        resources: { url: string; type: string }[];
+      };
+    }>("Page.getResourceTree", {}, tab.sessionId);
+    const { frame, resources } = frameTree;
+    for (const { url, type } of resources) {
+      if (!wanted(type, url, frame.url)) continue;
+      this.keep(
+        { url, type },
+        async () => {
+          const { content, base64Encoded } = await this.cdp.send<{
+            content: string;
+            base64Encoded: boolean;
+          }>(
+            "Page.getResourceContent",
+            { frameId: frame.id, url },
+            tab.sessionId,
+          );
+          return { body: content, base64Encoded };
+        },
+        tab,
+      );
+    }
+  }
+
+  private onNetwork({ method, params, sessionId }: CdpEvent): void {
+    const tab = this.tabs.get(sessionId ?? "");
+    if (!tab || this.stopped) return;
+    const id = `${sessionId}:${params.requestId as string}`;
+    if (method === "Network.requestWillBeSent") {
+      const { url } = params.request as { url: string };
+      const type = params.type as string;
+      if (
+        !this.requests.has(id) &&
+        wanted(type, url, params.documentURL as string)
+      )
+        this.requests.set(id, { url, type });
+      return;
+    }
+    const request = this.requests.get(id);
+    if (!request) return;
+    if (method === "Network.loadingFailed") this.requests.delete(id);
+    if (method !== "Network.loadingFinished") return;
+    this.requests.delete(id);
+    this.keep(
+      request,
+      () =>
+        this.cdp.send(
+          "Network.getResponseBody",
+          { requestId: params.requestId },
+          tab.sessionId,
+        ),
+      tab,
+    );
+  }
+
+  /** Holds a file once. One that cannot be read is a gap in the replay, no more. */
+  private keep(
+    { url, type }: AssetRequest,
+    read: () => Promise<{ body: string; base64Encoded: boolean }>,
+    tab: RecordedTab,
+  ): void {
+    const address = stripUrls(JSON.stringify({ src: url }), this.fingerprint);
+    if (this.assets.has(address)) return;
+    this.assets.add(address);
+    const reading = read()
+      .then(({ body, base64Encoded }) => {
+        const bytes = Buffer.from(body, base64Encoded ? "base64" : "utf8");
+        if (
+          bytes.length === 0 ||
+          bytes.length > MAX_ASSET_BYTES ||
+          this.assetBytes + bytes.length > MAX_ASSETS_BYTES
+        )
+          return;
+        const held =
+          type === "Stylesheet"
+            ? stripUrls(
+                JSON.stringify(absoluteCss(bytes.toString("utf8"), url)),
+                this.fingerprint,
+              )
+            : JSON.stringify(dataUrl(bytes, type));
+        const timestamp = this.times.at(-1) ?? Date.now();
+        const { src } = JSON.parse(address) as { src: string };
+        const payload = `{"url":${JSON.stringify(src)},"type":"${type}","body":${held}}`;
+        const line = `{"tab_id":${JSON.stringify(tab.targetId)},"event":{"type":${CUSTOM},"timestamp":${timestamp},"data":{"tag":"${ASSET_TAG}","payload":${payload}}}}`;
+        if (this.buffered + line.length > this.maxBufferBytes) return;
+        this.assetBytes += bytes.length;
+        this.push(line, timestamp);
+      })
+      .catch(() => {
+        this.assets.delete(address);
+      })
+      .finally(() => this.reading.delete(reading));
+    this.reading.add(reading);
+  }
+
+  private push(line: string, timestamp: number): void {
+    this.lines.push(line);
+    this.times.push(timestamp);
+    this.buffered += line.length;
+    if (this.buffered - this.delivering > this.maxBufferBytes / 2)
+      void this.flush();
   }
 
   async stop(): Promise<void> {
@@ -242,16 +483,29 @@ export class Recorder implements Recording {
         await this.inPage(tab, "stop").catch(() => undefined);
       }),
     );
+    await Promise.all(this.reading);
+    if (!this.options.maskText)
+      await Promise.all(
+        [...this.tabs.values()].map((tab) =>
+          this.cdp
+            .send("Network.disable", {}, tab.sessionId)
+            .catch(() => undefined),
+        ),
+      );
     this.off();
     await this.flush();
   }
 
-  private onCdpEvent({ method, params, sessionId }: CdpEvent): void {
+  private onCdpEvent(event: CdpEvent): void {
+    const { method, params, sessionId } = event;
+    if (method.startsWith("Network.")) return this.onNetwork(event);
     if (method !== "Runtime.bindingCalled" || params.name !== BINDING) return;
     const tab = this.tabs.get(sessionId ?? "");
     if (!tab) return;
-    const payload = stripUrls(params.payload as string);
-    const { type, timestamp } = JSON.parse(payload) as RecordedEvent;
+    const raw = params.payload as string;
+    const { type, timestamp } = JSON.parse(raw) as RecordedEvent;
+    // A page's own address names no file, and a viewer reads it.
+    const payload = stripUrls(raw, type === META ? () => "" : this.fingerprint);
     // A new page starts with its own snapshot, so it plays without the old one.
     if (type === META) tab.broken = false;
     if (tab.broken) return;
@@ -262,13 +516,10 @@ export class Recorder implements Recording {
       );
       return;
     }
-    this.lines.push(
+    this.push(
       `{"tab_id":${JSON.stringify(tab.targetId)},"event":${payload}}`,
+      timestamp,
     );
-    this.times.push(timestamp);
-    this.buffered += payload.length;
-    if (this.buffered - this.delivering > this.maxBufferBytes / 2)
-      void this.flush();
   }
 
   flush(): Promise<void> {
@@ -290,6 +541,8 @@ export class Recorder implements Recording {
         });
       } catch (err) {
         for (const tab of this.tabs.values()) tab.broken = true;
+        // What it held may be loaded again.
+        this.assets.clear();
         this.options.onError(
           new Error(`recording chunk ${seq} was lost`, { cause: err }),
         );

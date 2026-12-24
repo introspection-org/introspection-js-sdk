@@ -16,6 +16,7 @@ export type {
 export { MAX_PRESS_KEYS, NAMED_KEYS, parseChord } from "./keys.js";
 export type { KeyChord, KeyDefinition } from "./keys.js";
 export type {
+  RecordedAsset,
   RecordedEvent,
   Recording,
   RecordingChunk,
