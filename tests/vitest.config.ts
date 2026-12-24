@@ -77,7 +77,7 @@ export default defineConfig({
   test: {
     globals: false,
     testTimeout: 60000, // 60s for API calls
-    hookTimeout: 30000,
+    hookTimeout: 60000, // two Chromium starts, in tests/browser-agent
     include: ["tests/**/*.test.ts"],
     setupFiles: ["tests/setup-env.ts"],
     // Each test FILE runs in its own forked process. OTel global state
