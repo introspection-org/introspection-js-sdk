@@ -1,15 +1,14 @@
-// JevDriver's decision contract, against a scripted TypeSafe endpoint: what it
+// DecisionDriver on Jev's decision contract, against a scripted TypeSafe endpoint: what it
 // offers, what it refuses, and how it recovers. The recorded suites cover the
 // real model; these pin the rules jev-ultrafast taught us.
 import { describe, expect, it } from "vitest";
 import {
-  JevDriver,
-  validateAnswer,
   type Observation,
   type StepInput,
   type StepRecord,
 } from "@introspection-sdk/browser-agent";
-import { fakeJev } from "./jev-fake";
+import { validateAnswer } from "../../packages/introspection-browser-agent/src/drivers/jev.js";
+import { fakeJev, jevDriver } from "./jev-fake";
 
 const page = (over: Partial<Observation> = {}): Observation => ({
   version: "browser.v1",
@@ -79,17 +78,17 @@ describe("validateAnswer", () => {
   });
 });
 
-describe("JevDriver decisions", () => {
+describe("DecisionDriver on Jev decisions", () => {
   it("offers scrolling only where there is more page, and scrolls up when asked", async () => {
     const top = fakeJev({ operation: "WAIT" });
-    await new JevDriver({ fetch: top.fetch }).decide(step(page()));
+    await jevDriver({ fetch: top.fetch }).decide(step(page()));
     const offered = Object.keys(top.bodies[0]!.questions.operation.criteria);
     expect(offered).not.toContain("SCROLL_DOWN");
     expect(offered).not.toContain("SCROLL_UP");
     expect(offered).toContain("WAIT");
 
     const middle = fakeJev({ operation: "SCROLL_UP" });
-    const d = await new JevDriver({ fetch: middle.fetch }).decide(
+    const d = await jevDriver({ fetch: middle.fetch }).decide(
       step(page({ scroll: { y: 600, height: 3000, viewport: 600 } })),
     );
     expect(Object.keys(middle.bodies[0]!.questions.operation.criteria)).toEqual(
@@ -104,7 +103,7 @@ describe("JevDriver decisions", () => {
       { op: "click", element: "el_a_1", driver: "jev", page_changed: false },
       { op: "wait", driver: "jev" },
     ];
-    await new JevDriver({ fetch: jev.fetch }).decide(step(page(), history));
+    await jevDriver({ fetch: jev.fetch }).decide(step(page(), history));
     expect(jev.bodies[0]!.state.recent_actions).toEqual([
       { op: "click", element: "el_a_1", page_changed: false },
       { op: "wait" },
@@ -113,7 +112,7 @@ describe("JevDriver decisions", () => {
 
   it("selects by option value, which tells apart two options with one label", async () => {
     const jev = fakeJev({ operation: "SELECT", select_target: "el_a_2#2" });
-    const d = await new JevDriver({ fetch: jev.fetch }).decide(step(page()));
+    const d = await jevDriver({ fetch: jev.fetch }).decide(step(page()));
     expect(d).toMatchObject({
       op: "select",
       element: "el_a_2",
@@ -130,14 +129,12 @@ describe("JevDriver decisions", () => {
       if (calls === 1) return new Response("slow down", { status: 429 });
       return jev.fetch(url, init);
     }) as unknown as typeof globalThis.fetch;
-    const d = await new JevDriver({ fetch, retryDelayMs: 1 }).decide(
-      step(page()),
-    );
+    const d = await jevDriver({ fetch, retryDelayMs: 1 }).decide(step(page()));
     expect(calls).toBe(2);
     expect(d.op).toBe("wait");
   });
 
   it("decides on the viewport, not the whole page", () => {
-    expect(new JevDriver({}).observation).toBe("viewport");
+    expect(jevDriver({}).observation).toBe("viewport");
   });
 });

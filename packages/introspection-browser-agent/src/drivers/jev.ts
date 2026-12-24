@@ -45,7 +45,9 @@ export interface DecisionModel {
   ask(request: DecisionRequest): Promise<DecisionAnswers>;
 }
 
-interface DecisionOptions {
+export interface DecisionDriverOptions {
+  /** In order: a failed request moves to the next, and later steps stay there. */
+  models: readonly DecisionModel[];
   textDriver?: Pick<Driver, "writeText">;
   /** Field-name substring → value, for flows whose inputs are known up front. */
   slots?: Record<string, string>;
@@ -55,12 +57,7 @@ interface DecisionOptions {
   telemetry?: DriverTelemetry | false;
 }
 
-export interface DecisionDriverOptions extends DecisionOptions {
-  /** In order: a failed request moves to the next, and later steps stay there. */
-  models: readonly DecisionModel[];
-}
-
-export interface JevDriverOptions extends DecisionOptions {
+export interface JevModelOptions {
   apiKey?: string;
   model?: string;
   /**
@@ -428,8 +425,8 @@ function pickCall({ provider, model, url }: DecisionModel) {
   return { provider, model, ...(url !== undefined ? { url } : {}) };
 }
 
-/** Jev on TypeSafe's own API (System One), as a {@link DecisionModel}. */
-function typesafeModel(options: JevDriverOptions): DecisionModel {
+/** Jev on TypeSafe's own API (System One), for {@link DecisionDriver}'s `models`. */
+export function jevModel(options: JevModelOptions): DecisionModel {
   const model = options.model ?? "jev-latest";
   // TypeSafe's SDK owns the transport: retries on 408, 429 and 5xx with
   // Retry-After, and per-attempt timeouts.
@@ -465,15 +462,4 @@ function typesafeModel(options: JevDriverOptions): DecisionModel {
       };
     },
   };
-}
-
-/** {@link DecisionDriver} on Jev alone, through TypeSafe's own API. */
-export class JevDriver extends DecisionDriver {
-  override readonly name: string;
-
-  constructor(options: JevDriverOptions) {
-    const model = typesafeModel(options);
-    super({ ...options, models: [model] });
-    this.name = `jev:${model.model}`;
-  }
 }

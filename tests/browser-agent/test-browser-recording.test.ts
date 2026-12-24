@@ -16,12 +16,12 @@ import {
 } from "vitest";
 import {
   BrowserSession,
-  CdpConnection,
-  type RecordedAsset,
   type RecordingChunk,
   type RecordingLine,
   type RecordingOptions,
 } from "@introspection-sdk/browser-agent";
+import type { RecordedAsset } from "../../packages/introspection-browser-agent/src/recording.js";
+import { CdpConnection } from "../../packages/introspection-browser-agent/src/cdp.js";
 import { findChrome, launchChrome, type LaunchedChrome } from "./chrome";
 
 const require = createRequire(import.meta.url);
@@ -311,6 +311,50 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
     await until(() => popupSnapshots().length > 0);
     await recording.stop();
     expect(JSON.stringify(popupSnapshots())).toContain("Page one");
+  });
+
+  it("leaves out what a tab showed before the agent first went there", async () => {
+    const { tab_id } = await session.navigate({ url: `${url}pictures` });
+    const agent = await BrowserSession.connect(browser.endpoint);
+    try {
+      const recording = await agent.record({
+        onChunk: async (chunk) => void chunks.push(chunk),
+        onError: (err) => errors.push(err),
+      });
+      await agent.navigate({ url: `${url}two`, tab_id });
+      await recording.flush();
+      const first = JSON.stringify(linesOf(chunks));
+      expect(first).toContain("Page two");
+      expect(first).not.toMatch(/pictures|pixel/i);
+      await agent.navigate({ url: `${url}pictures`, tab_id });
+      await recording.stop();
+    } finally {
+      agent.close();
+    }
+    // From then on it is the agent's tab, its files included.
+    expect(JSON.stringify(linesOf(chunks))).toMatch(
+      /Pictures.*svg\+xml;base64/,
+    );
+    expect(errors).toEqual([]);
+  });
+
+  it("leaves out a page outside the agent's sites", async () => {
+    const { tab_id } = await session.navigate({ url: `${url}pictures` });
+    const agent = await BrowserSession.connect(browser.endpoint, {
+      allowedDomains: ["shop.example.com"],
+    });
+    try {
+      const recording = await agent.record({
+        onChunk: async (chunk) => void chunks.push(chunk),
+        onError: (err) => errors.push(err),
+      });
+      await agent.observe({ tab_id }).catch(() => undefined);
+      await agent.screenshot({ tab_id }).catch(() => undefined);
+      await recording.stop();
+    } finally {
+      agent.close();
+    }
+    expect(linesOf(chunks)).toEqual([]);
   });
 
   it("leaves out a tab a person opens in the same browser", async () => {

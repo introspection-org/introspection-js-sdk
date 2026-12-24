@@ -98,6 +98,8 @@ interface AssetRequest {
 interface TabState extends RecordedTab {
   /** The injected script, to remove when recording stops. */
   script?: string;
+  /** Still on the page before the first one to record, whose files are left out. */
+  waiting: boolean;
   /** Events were lost, so the rest are unplayable until a fresh snapshot. */
   broken: boolean;
 }
@@ -329,10 +331,17 @@ export class Recorder implements Recording {
     );
   }
 
-  /** Records `tab` from now on, its current page included. Never throws: a tab can close at any time. */
-  async add(tab: RecordedTab): Promise<void> {
+  /** Records `tab` from its current page or the one it loads next. Never throws: a tab can close at any time. */
+  async add(
+    tab: RecordedTab,
+    from: "this-page" | "next-page" = "this-page",
+  ): Promise<void> {
     if (this.stopped || this.tabs.has(tab.sessionId)) return;
-    const state: TabState = { ...tab, broken: false };
+    const state: TabState = {
+      ...tab,
+      broken: false,
+      waiting: from === "next-page",
+    };
     this.tabs.set(tab.sessionId, state);
     try {
       await this.cdp.send(
@@ -342,11 +351,15 @@ export class Recorder implements Recording {
       );
       const { identifier } = await this.cdp.send<{ identifier: string }>(
         "Page.addScriptToEvaluateOnNewDocument",
-        { source: this.script, worldName: WORLD, runImmediately: true },
+        {
+          source: this.script,
+          worldName: WORLD,
+          runImmediately: from === "this-page",
+        },
         tab.sessionId,
       );
       state.script = identifier;
-      if (!this.options.maskText) await this.watchAssets(tab);
+      if (!this.options.maskText) await this.watchAssets(state);
     } catch (err) {
       this.tabs.delete(tab.sessionId);
       this.options.onError(
@@ -358,8 +371,9 @@ export class Recorder implements Recording {
   }
 
   /** From here on by what the page loads; until now by what it holds. */
-  private async watchAssets(tab: RecordedTab): Promise<void> {
+  private async watchAssets(tab: TabState): Promise<void> {
     await this.cdp.send("Network.enable", {}, tab.sessionId);
+    if (tab.waiting) return;
     const { frameTree } = await this.cdp.send<{
       frameTree: {
         frame: { id: string; url: string };
@@ -395,6 +409,7 @@ export class Recorder implements Recording {
       const { url } = params.request as { url: string };
       const type = params.type as string;
       if (
+        !tab.waiting &&
         !this.requests.has(id) &&
         wanted(type, url, params.documentURL as string)
       )
@@ -499,9 +514,15 @@ export class Recorder implements Recording {
   private onCdpEvent(event: CdpEvent): void {
     const { method, params, sessionId } = event;
     if (method.startsWith("Network.")) return this.onNetwork(event);
-    if (method !== "Runtime.bindingCalled" || params.name !== BINDING) return;
     const tab = this.tabs.get(sessionId ?? "");
     if (!tab) return;
+    if (method === "Page.frameNavigated") {
+      const { parentId } = params.frame as { parentId?: string };
+      if (!parentId) tab.waiting = false;
+      return;
+    }
+    if (method !== "Runtime.bindingCalled" || params.name !== BINDING) return;
+    if (tab.waiting) return;
     const raw = params.payload as string;
     const { type, timestamp } = JSON.parse(raw) as RecordedEvent;
     // A page's own address names no file, and a viewer reads it.

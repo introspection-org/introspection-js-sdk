@@ -311,4 +311,30 @@ describe("instrumentClassifier", () => {
     expect(Object.keys(attributes).join()).not.toContain("decision");
     expect(attributes["gen_ai.usage.output_tokens"]).toBe(20);
   });
+
+  it("keeps form values out of questions asked as text", async () => {
+    const { tracer, spans } = setup();
+    const host = new Host();
+    instrumentClassifier(host, { tracer });
+    const field = JSON.stringify({ element: "Code", current_value: "4821" });
+    const questions = {
+      type_target: {
+        type: "choice" as const,
+        instructions: "Which field?",
+        criteria: { el_1: field, el_2: field.slice(0, -1), el_3: "Go" },
+      },
+    };
+    await host.classify(model("typesafe", "jev-latest"), {
+      ...CONTEXT,
+      questions,
+    });
+    const recorded = spans()[0]!.attributes[
+      "introspection.decision.questions"
+    ] as string;
+    expect(JSON.parse(recorded).type_target.criteria).toEqual({
+      el_1: JSON.stringify({ element: "Code" }),
+      el_2: "(omitted)",
+      el_3: "Go",
+    });
+  });
 });

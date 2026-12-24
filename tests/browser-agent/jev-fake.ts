@@ -1,7 +1,14 @@
+import {
+  DecisionDriver,
+  jevModel,
+  type DecisionDriverOptions,
+  type JevModelOptions,
+} from "@introspection-sdk/browser-agent";
+
 /**
  * A scripted TypeSafe endpoint for driver tests. It answers every question in
  * the request it receives with a coherent distribution over exactly the ids
- * offered — what JevDriver now requires before it acts — choosing `choices[q]`
+ * offered — what the driver requires before it acts — choosing `choices[q]`
  * where given and the first offered id otherwise.
  */
 export interface FakeJev {
@@ -49,4 +56,19 @@ export function fakeJev(
     );
   }) as unknown as typeof globalThis.fetch;
   return { fetch, bodies };
+}
+
+/** A `DecisionDriver` on Jev alone, from both sets of options. */
+export function jevDriver({
+  apiKey,
+  model,
+  baseUrl,
+  fetch,
+  retryDelayMs,
+  ...driver
+}: JevModelOptions & Omit<DecisionDriverOptions, "models"> = {}) {
+  return new DecisionDriver({
+    ...driver,
+    models: [jevModel({ apiKey, model, baseUrl, fetch, retryDelayMs })],
+  });
 }
