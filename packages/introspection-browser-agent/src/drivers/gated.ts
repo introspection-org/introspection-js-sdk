@@ -13,7 +13,10 @@ export interface GatePolicy {
   minRiskyConfidence: number;
 }
 
-/** Starting values from the Phase 0 measurements; tune per site from graded runs. */
+/**
+ * Starting values from the Phase 0 measurements; tune per site from graded runs.
+ * @internal Exported for tests only.
+ */
 export const DEFAULT_GATE_POLICY: GatePolicy = {
   minOpConfidence: 0.55,
   minTargetConfidence: 0.6,
@@ -22,7 +25,10 @@ export const DEFAULT_GATE_POLICY: GatePolicy = {
   minRiskyConfidence: 0.8,
 };
 
-/** Why a decision should be re-made by the fallback, or null to accept it. */
+/**
+ * Why a decision should be re-made by the fallback, or null to accept it.
+ * @internal Exported for tests only.
+ */
 export function reviewReason(
   decision: Decision,
   observation: Observation,

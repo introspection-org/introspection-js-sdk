@@ -24,7 +24,10 @@ const MAX_ASSET_BYTES = 2 * 1024 * 1024;
 const MAX_ASSETS_BYTES = 32 * 1024 * 1024;
 const ASSET_TYPES = new Set(["Image", "Font", "Stylesheet"]);
 
-/** The payload of an `ASSET_TAG` event, so a player never asks the site for it. */
+/**
+ * The payload of an `ASSET_TAG` event, so a player never asks the site for it.
+ * @internal Exported for tests only.
+ */
 export interface RecordedAsset {
   /** As events write it: no query, but a fingerprint of the one it had. */
   url: string;

@@ -5,7 +5,10 @@ import { CdpConnection, type CdpConnectOptions } from "./cdp.js";
  * never gets CDP, which could read every cookie: only these messages.
  */
 
-/** Coordinates run from 0 to 1 across the frame, whatever size it is drawn at. */
+/**
+ * Coordinates run from 0 to 1 across the frame, whatever size it is drawn at.
+ * @internal Exported for tests only.
+ */
 export type LiveViewInput =
   | {
       type: "pointer";
@@ -27,6 +30,7 @@ export type LiveViewInput =
   | { type: "text"; text: string }
   | { type: "resize"; width: number; height: number };
 
+/** @internal Exported for tests only. */
 export type LiveViewOutput =
   /** A base64 JPEG of the page. */
   | { type: "frame"; data: string }
