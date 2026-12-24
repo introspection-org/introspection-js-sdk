@@ -24,7 +24,7 @@ export const DECISION_OPS: readonly DecisionOp[] = [
 ];
 
 /** How sure a scoring driver was; the gate reads this. */
-export interface DecisionSignal {
+interface DecisionSignal {
   op: HeadSummary;
   target?: HeadSummary;
 }
