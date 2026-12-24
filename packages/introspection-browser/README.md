@@ -157,6 +157,68 @@ apart.
 > omits `environment` leaves `client.environment` `undefined` and sends
 > neither, so a single-lane app keeps working unchanged.
 
+## Website logins
+
+Some sites have no API for an agent to use. Your user can sign in to one in
+your own page, and agents working for them can then use it signed in as them.
+
+Your **backend** starts the browser, as that user, and returns the URL. A runner
+opened for the user carries their identity:
+
+```typescript
+import { IntrospectionClient } from "@introspection-sdk/introspection-node";
+
+const client = new IntrospectionClient();
+const runner = await client.runtimes("support-agent").run({
+  identity: { user_id: user.id },
+});
+const browser = await runner.browsers.create({
+  connector_id: connectorId, // a browser login connector
+  // Optional: fewer of the connector's allowed domains.
+  allowed_domains: ["login.example.com"],
+});
+return { liveViewUrl: browser.live_view_url };
+```
+
+Your **page** shows it:
+
+```typescript
+import { showLogin } from "@introspection-sdk/introspection-browser";
+
+const login = showLogin(document.getElementById("login")!, liveViewUrl, {
+  onSaved: () => login.close(),
+  onRefused: (reason) => console.warn(reason),
+  onClosed: (reason) => {
+    login.close();
+    console.warn(reason);
+  },
+});
+```
+
+Give the container a size: the page fills it. The page is the same whether the
+project's browsers run on Introspection, Browserbase or Kernel. A known site such
+as Google is saved as soon as the user is signed in; for any other they choose
+**Done**. What they type goes to the website, and your page is told only how far
+they are.
+
+The URL lasts 15 minutes and opens that one browser. Whoever holds it can use the
+browser, so return it to that user alone and keep it out of logs. The page can
+be framed only by origins the Data Plane allows.
+
+To let an agent use the login, set the profile in its Recipe's `package.json`
+and add `browser` to the agent's `tools`:
+
+```json
+{
+  "pi": {
+    "browser": { "profile": "optional", "allowedDomains": ["*.example.com"] }
+  }
+}
+```
+
+`allowedDomains` here is where the agent may go. It is separate from the
+connector's allowed domains, which apply only while someone signs in.
+
 ## Files and conversations
 
 The same cookie session also reaches `/v1/files` and (read-only)

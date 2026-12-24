@@ -30,6 +30,10 @@
 // Client exports
 export { IntrospectionClient } from "./client.js";
 
+// A website login, in the customer's own page
+export { showLogin } from "./login.js";
+export type { LoginView, ShowLoginOptions } from "./login.js";
+
 // Type exports
 export type {
   AdvancedOptions,
