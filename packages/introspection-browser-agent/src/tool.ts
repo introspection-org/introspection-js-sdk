@@ -9,7 +9,7 @@ import type { Driver } from "./drivers/types.js";
  * command takes. Shaped like the recipes `channels` tool, so a command the
  * backend cannot serve is absent from the schema rather than failing.
  */
-export const BROWSER_COMMANDS = [
+const BROWSER_COMMANDS = [
   "observe",
   "act",
   "press",

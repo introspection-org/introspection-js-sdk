@@ -6,7 +6,7 @@
  * knows about pages or elements; that is `session.ts`.
  */
 
-export interface CdpError extends Error {
+interface CdpError extends Error {
   code?: number;
   method: string;
 }
