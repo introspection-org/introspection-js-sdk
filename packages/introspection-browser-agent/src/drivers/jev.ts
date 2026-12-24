@@ -45,7 +45,9 @@ export interface DecisionModel {
   ask(request: DecisionRequest): Promise<DecisionAnswers>;
 }
 
-interface DecisionOptions {
+export interface DecisionDriverOptions {
+  /** In order: a failed request moves to the next, and later steps stay there. */
+  models: readonly DecisionModel[];
   textDriver?: Pick<Driver, "writeText">;
   /** Field-name substring → value, for flows whose inputs are known up front. */
   slots?: Record<string, string>;
@@ -55,12 +57,7 @@ interface DecisionOptions {
   telemetry?: DriverTelemetry | false;
 }
 
-export interface DecisionDriverOptions extends DecisionOptions {
-  /** In order: a failed request moves to the next, and later steps stay there. */
-  models: readonly DecisionModel[];
-}
-
-export interface JevDriverOptions extends DecisionOptions {
+export interface JevModelOptions {
   apiKey?: string;
   model?: string;
   /**
@@ -140,6 +137,7 @@ const OPERATIONS: Record<
 /**
  * Jev scores a decision rather than holding a conversation, so its spans are
  * not `chat`; the platform's billing feed counts this operation separately.
+ * @internal Exported for tests only.
  */
 export const JEV_OPERATION = "decide";
 
@@ -149,7 +147,7 @@ interface JevResponse {
   usage?: { input_tokens?: number; output_tokens?: number };
 }
 
-export interface Answer {
+interface Answer {
   choice: string;
   confidence: number;
   probabilities: Record<string, number>;
@@ -160,6 +158,7 @@ export interface Answer {
  * offered, probabilities over exactly those ids that sum to about one and put
  * the choice on top, and every number finite in [0, 1]. Anything else fails
  * the step without acting.
+ * @internal Exported for tests only.
  */
 export function validateAnswer(
   answer: Answer | undefined,
@@ -190,6 +189,7 @@ export function validateAnswer(
   return answer!;
 }
 
+/** @internal Exported for tests only. */
 export function summarizeHead(answer: Answer): HeadSummary {
   const ranked = Object.entries(answer.probabilities ?? {}).sort(
     (a, b) => b[1] - a[1],
@@ -428,8 +428,8 @@ function pickCall({ provider, model, url }: DecisionModel) {
   return { provider, model, ...(url !== undefined ? { url } : {}) };
 }
 
-/** Jev on TypeSafe's own API (System One), as a {@link DecisionModel}. */
-function typesafeModel(options: JevDriverOptions): DecisionModel {
+/** Jev on TypeSafe's own API (System One), for {@link DecisionDriver}'s `models`. */
+export function jevModel(options: JevModelOptions): DecisionModel {
   const model = options.model ?? "jev-latest";
   // TypeSafe's SDK owns the transport: retries on 408, 429 and 5xx with
   // Retry-After, and per-attempt timeouts.
@@ -465,15 +465,4 @@ function typesafeModel(options: JevDriverOptions): DecisionModel {
       };
     },
   };
-}
-
-/** {@link DecisionDriver} on Jev alone, through TypeSafe's own API. */
-export class JevDriver extends DecisionDriver {
-  override readonly name: string;
-
-  constructor(options: JevDriverOptions) {
-    const model = typesafeModel(options);
-    super({ ...options, models: [model] });
-    this.name = `jev:${model.model}`;
-  }
 }

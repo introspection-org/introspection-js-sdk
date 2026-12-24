@@ -9,7 +9,7 @@ import type { Driver } from "./drivers/types.js";
  * command takes. Shaped like the recipes `channels` tool, so a command the
  * backend cannot serve is absent from the schema rather than failing.
  */
-export const BROWSER_COMMANDS = [
+const BROWSER_COMMANDS = [
   "observe",
   "act",
   "press",
@@ -50,7 +50,7 @@ export interface BrowserToolOptions {
   commands?: readonly BrowserCommand[];
   /**
    * Enables `run`. A function builds the stack per call, so `inputs` can
-   * reach a driver (for example as `JevDriver` slots).
+   * reach a driver (for example as `DecisionDriver` slots).
    */
   drivers?: Driver[] | ((input: BrowserToolInput) => Driver[]);
   /** Enables `upload`: maps a file handle to a path the browser can read. */

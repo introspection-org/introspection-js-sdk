@@ -1,7 +1,7 @@
 import { BrowserError } from "./types.js";
 
 /** One `Input.dispatchKeyEvent` key, as Chromium expects it. */
-export interface KeyDefinition {
+interface KeyDefinition {
   key: string;
   code: string;
   keyCode: number;
@@ -40,7 +40,7 @@ const MODIFIERS: Record<string, number> = {
 };
 
 /** The named keys `press` accepts, besides single letters and digits. */
-export const NAMED_KEYS: readonly string[] = Object.keys(NAMED);
+const NAMED_KEYS: readonly string[] = Object.keys(NAMED);
 
 /** At most this many chords per `press`, so one call cannot hold the page. */
 export const MAX_PRESS_KEYS = 32;
