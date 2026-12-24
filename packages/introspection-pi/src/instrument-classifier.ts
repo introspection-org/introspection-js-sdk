@@ -153,9 +153,19 @@ function requestAttributes(
 
 /** Without what a form already holds, which the browser driver gives the model for each field. */
 function questionsText(context: ClassifierContext): string {
-  return JSON.stringify(context.questions, (key, value: unknown) =>
-    key === "current_value" ? undefined : value,
-  );
+  return JSON.stringify(context.questions, withoutFieldValues);
+}
+
+/** A model that takes only text gets a field's details as a JSON string, so those are searched too. */
+function withoutFieldValues(key: string, value: unknown): unknown {
+  if (key === "current_value") return undefined;
+  if (typeof value !== "string" || !value.includes("current_value"))
+    return value;
+  try {
+    return JSON.stringify(JSON.parse(value), withoutFieldValues);
+  } catch {
+    return "(omitted)";
+  }
 }
 
 /** Record the outcome; returns the `error.type` of a failed call. */

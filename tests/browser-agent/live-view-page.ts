@@ -1,7 +1,7 @@
 import type {
   LiveViewInput,
   LiveViewOutput,
-} from "@introspection-sdk/browser-agent";
+} from "../../packages/introspection-browser-agent/src/live-view.js";
 
 export interface LiveViewConnection {
   send(message: LiveViewInput): void;

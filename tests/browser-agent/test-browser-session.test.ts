@@ -5,14 +5,18 @@ import { join } from "node:path";
 import {
   BrowserError,
   BrowserSession,
-  CdpConnection,
-  PAGE_SCRIPT,
-  PAGE_SCRIPT_VERSION,
-  hostAllowed,
-  resolveCdpUrl,
   type BrowserEvent,
   type Observation,
 } from "@introspection-sdk/browser-agent";
+import {
+  CdpConnection,
+  resolveCdpUrl,
+} from "../../packages/introspection-browser-agent/src/cdp.js";
+import {
+  PAGE_SCRIPT,
+  PAGE_SCRIPT_VERSION,
+} from "../../packages/introspection-browser-agent/src/page-script.js";
+import { hostAllowed } from "../../packages/introspection-browser-agent/src/session.js";
 import {
   findChrome,
   launchChrome,
