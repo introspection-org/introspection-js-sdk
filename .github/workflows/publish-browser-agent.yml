@@ -63,6 +63,22 @@ jobs:
             exit 1
           fi
 
+      # The package pins @introspection-sdk/types to the version in the tree, a
+      # placeholder publish.yml stamps. Both tags come from one release PR, so
+      # its release may still be on its way to npm.
+      - name: Depend on the released types
+        run: |
+          VERSION=$(tr -d '[:space:]' < version.txt)
+          for _ in $(seq 60); do
+            if [ "$(npm view "@introspection-sdk/types@${VERSION}" version)" = "${VERSION}" ]; then
+              npm pkg set version="${VERSION}" --prefix packages/introspection-types
+              exit 0
+            fi
+            sleep 30
+          done
+          echo "::error::@introspection-sdk/types ${VERSION} is not on npm; publish it first, then run this again"
+          exit 1
+
       - name: Build packages
         run: pnpm build
 
