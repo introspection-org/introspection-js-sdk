@@ -779,3 +779,20 @@ export class BrowserSession {
     if (out) for (const listener of this.eventListeners) listener(out);
   }
 }
+
+/** What the `browser` tool and `run` use: a session here, or one behind a browser service. */
+export type BrowserSurface = Pick<
+  BrowserSession,
+  | "observe"
+  | "act"
+  | "press"
+  | "clickAt"
+  | "navigate"
+  | "scroll"
+  | "screenshot"
+  | "tabList"
+  | "run"
+  | "allows"
+  | "onEvent"
+  | "close"
+>;

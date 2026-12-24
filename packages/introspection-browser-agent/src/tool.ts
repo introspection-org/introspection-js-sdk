@@ -1,5 +1,5 @@
 import type { RunResult } from "./run.js";
-import type { BrowserSession } from "./session.js";
+import type { BrowserSurface } from "./session.js";
 import { MAX_PRESS_KEYS } from "./keys.js";
 import { BrowserError } from "./types.js";
 import type { Driver } from "./drivers/types.js";
@@ -9,7 +9,7 @@ import type { Driver } from "./drivers/types.js";
  * command takes. Shaped like the recipes `channels` tool, so a command the
  * backend cannot serve is absent from the schema rather than failing.
  */
-const BROWSER_COMMANDS = [
+export const BROWSER_COMMANDS = [
   "observe",
   "act",
   "press",
@@ -45,7 +45,7 @@ export interface BrowserToolInput {
 }
 
 export interface BrowserToolOptions {
-  session: BrowserSession;
+  session: BrowserSurface;
   /** Allowlist; defaults to every command the options can serve. */
   commands?: readonly BrowserCommand[];
   /**

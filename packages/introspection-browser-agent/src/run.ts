@@ -1,4 +1,4 @@
-import type { BrowserSession } from "./session.js";
+import type { BrowserSurface } from "./session.js";
 import { renderTable } from "./table.js";
 import { BrowserError, type Observation } from "./types.js";
 import type { Decision, Driver, StepRecord } from "./drivers/types.js";
@@ -40,7 +40,7 @@ export interface RunResult {
  * history rather than restarting.
  */
 export async function runDriverLadder(
-  session: BrowserSession,
+  session: BrowserSurface,
   options: RunOptions,
 ): Promise<RunResult> {
   const started = Date.now();
@@ -188,7 +188,7 @@ export async function runDriverLadder(
   return finish("budget_exhausted");
 }
 
-async function perform(session: BrowserSession, d: Decision): Promise<void> {
+async function perform(session: BrowserSurface, d: Decision): Promise<void> {
   switch (d.op) {
     case "click":
       if (d.element === undefined && d.x !== undefined && d.y !== undefined) {
