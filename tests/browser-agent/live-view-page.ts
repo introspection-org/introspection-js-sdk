@@ -1,4 +1,7 @@
-import type { LiveViewInput, LiveViewOutput } from "@introspection-sdk/types";
+import type {
+  LiveViewInput,
+  LiveViewOutput,
+} from "@introspection-sdk/browser-agent";
 
 export interface LiveViewConnection {
   send(message: LiveViewInput): void;
@@ -18,22 +21,6 @@ export interface MountLiveViewOptions {
 export interface MountedLiveView {
   focus(): void;
   unmount(): void;
-}
-
-/** Carries a live view over a WebSocket, as JSON. */
-export function liveViewSocket(socket: WebSocket): LiveViewConnection {
-  return {
-    send: (message) => {
-      if (socket.readyState === WebSocket.OPEN)
-        socket.send(JSON.stringify(message));
-    },
-    onMessage: (listener) => {
-      socket.addEventListener("message", (event) =>
-        listener(JSON.parse(event.data as string) as LiveViewOutput),
-      );
-      socket.addEventListener("close", () => listener({ type: "closed" }));
-    },
-  };
 }
 
 const POINTER_BUTTONS = ["left", "middle", "right"] as const;

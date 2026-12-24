@@ -1,23 +1,20 @@
 import { readFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
-import { fileURLToPath } from "node:url";
+import { stripTypeScriptTypes } from "node:module";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { LiveViewOutput } from "@introspection-sdk/types";
 import {
   BrowserSession,
   captureState,
   CdpConnection,
   openLiveView,
   type LiveView,
+  type LiveViewOutput,
 } from "@introspection-sdk/browser-agent";
 import { findChrome, launchChrome, type LaunchedChrome } from "./chrome";
 
 const chrome = findChrome();
-const COMPONENT = fileURLToPath(
-  new URL(
-    "../../packages/introspection-browser/dist/api/live-view.js",
-    import.meta.url,
-  ),
+const COMPONENT = stripTypeScriptTypes(
+  readFileSync(new URL("./live-view-page.ts", import.meta.url), "utf8"),
 );
 
 const STYLE =
@@ -29,7 +26,7 @@ const LOGIN = `<!doctype html><meta charset="utf-8"><title>Sign in</title>${STYL
 <button style="top:200px" onclick="window.open('/sso','sso','width=400,height=300')">Single sign-on</button>`;
 const SSO = `<!doctype html><title>SSO</title>${STYLE}
 <button style="top:20px" onclick="document.cookie='sso=yes;path=/';window.close()">Allow</button>`;
-/** The customer's app: the component in a page, joined to the test by a binding. */
+/** A page that shows the browser: the component in it, joined to the test by a binding. */
 const APP = `<!doctype html><title>App</title><style>body{margin:0}#view{width:800px;height:500px}</style>
 <div id="view"></div><script type="module">
 import { mountLiveView } from "/live-view.js";
@@ -101,7 +98,7 @@ describe.skipIf(!chrome)("live view", { timeout: 60_000 }, () => {
       res.setHeader("content-type", "text/html");
       if (req.url === "/live-view.js") {
         res.setHeader("content-type", "text/javascript");
-        res.end(readFileSync(COMPONENT));
+        res.end(COMPONENT);
       } else if (req.method === "POST") {
         req.on("data", (chunk: Buffer) => (posted += chunk.toString()));
         req.on("end", () => {
