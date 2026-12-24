@@ -18,7 +18,7 @@ const META = 4;
 const CUSTOM = 5;
 
 /** The tag of a custom event that holds a file the page loaded. */
-export const ASSET_TAG = "introspection.asset";
+const ASSET_TAG = "introspection.asset";
 /** Larger files are left out: a gap in a replay costs less than their size. */
 const MAX_ASSET_BYTES = 2 * 1024 * 1024;
 const MAX_ASSETS_BYTES = 32 * 1024 * 1024;
