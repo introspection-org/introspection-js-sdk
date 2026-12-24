@@ -35,8 +35,9 @@ export interface RunResult {
 /**
  * The driver ladder: start on the cheapest driver, move up on `blocked`, on
  * two invalid actions in a row, on three actions in a row that change nothing
- * on the page, or when a rung spends its step budget. Each rung resumes from
- * the same page and history rather than restarting.
+ * on the page, on the same action taken three times on the same page state, or
+ * when a rung spends its step budget. Each rung resumes from the same page and
+ * history rather than restarting.
  */
 export async function runDriverLadder(
   session: BrowserSession,
@@ -53,6 +54,9 @@ export async function runDriverLadder(
   let url = "";
   // The fingerprint the last action was decided on, to tell whether it did anything.
   let decidedOn: string | undefined;
+  // How often this rung took each action on each page state. A menu opened and
+  // closed forever changes the page every time, yet always returns to the same one.
+  const taken = new Map<string, number>();
 
   const finish = (
     status: RunStatus,
@@ -71,6 +75,7 @@ export async function runDriverLadder(
     rung += 1;
     rungSteps = 0;
     failures = 0;
+    taken.clear();
     escalations += 1;
     return true;
   };
@@ -101,6 +106,20 @@ export async function runDriverLadder(
         if (escalate()) continue;
         return finish("blocked", {
           reason: "three actions in a row changed nothing on the page",
+        });
+      }
+      const { op, element, x, y, text, value, keys, direction } = last;
+      const key = JSON.stringify([
+        decidedOn,
+        [op, element, x, y, text, value, keys, direction, last.url],
+      ]);
+      const times = (taken.get(key) ?? 0) + 1;
+      taken.set(key, times);
+      if (times >= 3 && op !== "wait") {
+        if (escalate()) continue;
+        const target = keys?.join(" ") ?? element;
+        return finish("blocked", {
+          reason: `going in circles: ${op}${target ? ` ${target}` : ""} was tried three times on the same page state`,
         });
       }
     }

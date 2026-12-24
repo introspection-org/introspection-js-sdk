@@ -25,8 +25,8 @@ TypeSafe's own `@typesafe-ai/sdk`.
   Browser Use and TypeSafe's Python reference agent. That repository is our
   behavioural reference, not a dependency.
 - **`session.run`.** A driver ladder that escalates on `blocked`, repeated
-  invalid actions, three actions in a row that change nothing on the page, or
-  a spent step budget, and verifies `done` with your `success` check.
+  invalid actions, three actions in a row that change nothing on the page, the
+  same action three times on the same page state, or a spent step budget, and verifies `done` with your `success` check.
 - **`createBrowserTool`.** One `browser` tool with a `command` discriminator
   (`observe`, `act`, `press`, `scroll`, `navigate`, `tabs`, `screenshot`,
   `run`), with the schema narrowed to the commands you allow.
@@ -122,6 +122,17 @@ Values the task already knows can skip the text model entirely:
 `new JevDriver({ apiKey, slots: { search: "Chromium" } })` types `Chromium`
 into any field whose name contains "search".
 
+`JevDriver` calls TypeSafe directly. `DecisionDriver` runs the same loop on any
+decision models, in order: a failed request moves to the next, and later steps
+stay there. Each entry says how to ask one model, so a host can route it
+through its own client:
+
+```ts
+new DecisionDriver({
+  models: [{ provider: "openrouter", model: "typesafe/jev-1.14", ask }],
+});
+```
+
 Put `new ClaudeDriver({ client, vision: true })` last in the ladder. That rung
 sees a screenshot at every step and can answer with a key press or a click at
 a point in the screenshot. `JevDriver` can also choose
@@ -138,11 +149,12 @@ Every model call a driver makes is an OpenTelemetry GenAI client span, the
 same shape `@introspection-sdk/introspection-pi` gives a Pi chat call, so
 browser steps are counted and billed like any other model usage:
 
-| Driver                   | Span                                            | Usage recorded                                                              |
-| ------------------------ | ----------------------------------------------- | --------------------------------------------------------------------------- |
-| `JevDriver`              | `decide {model}`, provider `typesafe`           | input and output tokens, and the Jev version that answered                  |
-| `ClaudeDriver`           | `chat {model}`, provider `anthropic`            | input tokens (cache reads and writes included), output tokens, cache counts |
-| `OpenAICompatibleDriver` | `chat {model}`, provider `openai` or `provider` | input tokens (cached included once), output tokens, cached count            |
+| Driver                   | Span                                                               | Usage recorded                                                              |
+| ------------------------ | ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
+| `DecisionDriver`         | `decide {model}`, the entry's `provider`, one for each model tried | the usage the entry returns                                                 |
+| `JevDriver`              | `decide {model}`, provider `typesafe`                              | input and output tokens, and the Jev version that answered                  |
+| `ClaudeDriver`           | `chat {model}`, provider `anthropic`                               | input tokens (cache reads and writes included), output tokens, cache counts |
+| `OpenAICompatibleDriver` | `chat {model}`, provider `openai` or `provider`                    | input tokens (cached included once), output tokens, cached count            |
 
 Spans go to the global tracer provider, so an app that has set one up (the
 Introspection runtime does) exports them with no further wiring, and they nest

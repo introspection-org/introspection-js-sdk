@@ -5,7 +5,7 @@
  * (`@earendil-works/pi-ai`, `@earendil-works/pi-agent-core`).
  *
  * Emits OTel GenAI semantic-convention spans for chat completions
- * (`chat ${model}`), tool execution (`execute_tool ${tool_name}`), and —
+ * (`chat ${model}`), decision model calls (`decide ${model}`), tool execution (`execute_tool ${tool_name}`), and —
  * optionally — agent runs (`invoke_agent ${agent_name}`), plus the GenAI
  * client metrics when a meter is provided.
  *
@@ -46,6 +46,11 @@ export {
   type InstrumentSessionOptions,
   type SessionInstrumentation,
 } from "./instrument-session.js";
+export {
+  instrumentClassifier,
+  type ClassifierHost,
+  type InstrumentClassifierOptions,
+} from "./instrument-classifier.js";
 
 // Content scrubbing — for hosts exporting one span stream to two backends
 // with different data policies (whole spans vs structure-only)

@@ -52,6 +52,8 @@ export interface Decision {
   y?: number;
   reason?: string;
   signal?: DecisionSignal;
+  /** The `<provider>/<model>` that decided, when the driver has several. */
+  model?: string;
   usage?: unknown;
   latencyMs?: number;
 }

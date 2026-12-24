@@ -1,7 +1,8 @@
 /**
  * One-call session attach: wrap a live Pi agent session so it emits the full
  * GenAI semconv span set — `chat {model}` spans via the wrapped stream
- * function, `execute_tool` spans via the agent subscription, and (by
+ * function, `decide {model}` spans for the decision models it calls through
+ * its model runtime, `execute_tool` spans via the agent subscription, and (by
  * default) one `invoke_agent` span per run that the others nest under.
  *
  * This is the seam every host shares. Hosts that create their own turn/run
@@ -23,6 +24,7 @@ import {
   type Tracer,
 } from "@opentelemetry/api";
 import type { Agent, StreamFn } from "@earendil-works/pi-agent-core";
+import type { ClassifierApi, ClassifierModel } from "@earendil-works/pi-ai";
 import { type AbortTerminationReason } from "@introspection-sdk/types";
 import { type AgentMeta, type McpToolOrigin } from "./attributes.js";
 import {
@@ -30,6 +32,10 @@ import {
   type ContextEditSessionManager,
 } from "./context-edits.js";
 import { instrumentAgent } from "./instrument-agent.js";
+import {
+  instrumentClassifier,
+  type ClassifierHost,
+} from "./instrument-classifier.js";
 import { instrumentStream } from "./instrument-stream.js";
 
 /**
@@ -41,6 +47,8 @@ import { instrumentStream } from "./instrument-stream.js";
 export interface InstrumentableAgentSession {
   agent: Agent;
   sessionManager: ContextEditSessionManager;
+  /** Pi's model runtime; its decision model calls are recorded when it makes any. */
+  modelRuntime?: object;
 }
 
 export interface InstrumentSessionOptions {
@@ -69,6 +77,11 @@ export interface InstrumentSessionOptions {
   abortTerminationReason?: () => AbortTerminationReason | null;
   /** Host attributes (tenant labels, correlation ids) added to every span. */
   extraAttributes?: () => Attributes;
+  /**
+   * Attributes for a decision model's span, over `extraAttributes`: a decision
+   * model can be reached with a different key than the agent's own model.
+   */
+  classifierAttributes?: (model: ClassifierModel<ClassifierApi>) => Attributes;
   /** The MCP server serving a tool; read when each tool span starts. */
   mcpTool?: (toolName: string) => McpToolOrigin | undefined;
 }
@@ -103,6 +116,10 @@ function compactionSummaries(
         entry.type === "compaction" && typeof entry.summary === "string",
     )
     .map((entry) => entry.summary);
+}
+
+function isClassifierHost(runtime: object): runtime is ClassifierHost {
+  return typeof (runtime as Partial<ClassifierHost>).classify === "function";
 }
 
 /**
@@ -144,9 +161,28 @@ export function instrumentSession(
     getContextEdits: contextEditReader(session.sessionManager),
   });
 
+  const runtime = session.modelRuntime;
+  // Pi before 1.1 has no classifier models.
+  const detachClassifier =
+    runtime && isClassifierHost(runtime)
+      ? instrumentClassifier(runtime, {
+          tracer: opts.tracer,
+          meta: opts.meta,
+          ...(opts.meter ? { meter: opts.meter } : {}),
+          getParentContext:
+            opts.getParentContext ??
+            (() => agentInstrumentation.getRunContext()),
+          attributes: (model) => ({
+            ...extraAttributes?.(),
+            ...opts.classifierAttributes?.(model),
+          }),
+        })
+      : undefined;
+
   return {
     detach: () => {
       agent[key] = original;
+      detachClassifier?.();
       agentInstrumentation.stop();
     },
   };

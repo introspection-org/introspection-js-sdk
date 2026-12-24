@@ -487,7 +487,30 @@ export const IntrospectionAttr = {
   LLM_COST_USD: "introspection.llm.cost_usd",
   /** Provider-reported upstream inference cost in USD (OpenRouter `usage.cost_details.upstream_inference_cost`). */
   LLM_UPSTREAM_COST_USD: "introspection.llm.upstream_cost_usd",
+  /** Set on a successful model call whose provider reported no token usage. */
+  USAGE_MISSING: "introspection.usage.missing",
 } as const;
+
+/**
+ * Content of a `decide` span, a call to a classifier (decision) model. Both
+ * are JSON objects keyed by question name, so one call can ask several.
+ */
+export const DecisionAttr = {
+  /** Each question's `type` (`choice`, `score` or `bool`), `instructions` and `criteria`. */
+  QUESTIONS: "introspection.decision.questions",
+  /**
+   * Each answer: a choice's `choice`, `probabilities` and `confidence`, a
+   * score's `score` and `confidence`, or a bool's `probability` of true.
+   */
+  ANSWERS: "introspection.decision.answers",
+} as const;
+
+/**
+ * OTel context key for the span of a model call its caller already records.
+ * `instrumentClassifier` adds the questions and answers to that span rather
+ * than recording the call a second time.
+ */
+export const RECORDED_CALL_KEY = Symbol.for("introspection.recorded_call");
 
 /**
  * Attributes on an `execute_tool` span for a tool an MCP server serves. A
@@ -578,6 +601,7 @@ export type AbortTerminationReason = "cancelled" | "awaiting_user";
 /** Default span name builders for chat / execute_tool / invoke_agent. */
 export const GenAiSpanName = {
   chat: (provider: string): string => `chat ${provider}`,
+  decide: (model: string): string => `decide ${model}`,
   executeTool: (toolName: string): string => `execute_tool ${toolName}`,
   invokeAgent: (agentName: string): string => `invoke_agent ${agentName}`,
 };
