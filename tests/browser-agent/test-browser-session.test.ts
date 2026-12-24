@@ -289,6 +289,16 @@ describe.skipIf(!chrome)("BrowserSession against Chromium", () => {
     });
   });
 
+  it("reports where a redirect ended, in this tab and in a new one", async () => {
+    for (const tab_id of [undefined, "new"]) {
+      const url = `${fixture.url}/moved`;
+      expect(await session.navigate({ url, tab_id })).toMatchObject({
+        url: `${fixture.url}/second`,
+        title: "Second",
+      });
+    }
+  });
+
   it("does not wait for a load that never comes", async () => {
     const anySite = await BrowserSession.connect(browser.endpoint);
     const timed = async (url: string) => {
