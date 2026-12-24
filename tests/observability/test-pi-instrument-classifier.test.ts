@@ -171,10 +171,18 @@ describe("instrumentClassifier", () => {
   it("adds to the span of a call the browser driver already records", async () => {
     const { tracer, spans } = setup();
     const host = new Host();
-    instrumentClassifier(host, { tracer });
+    instrumentClassifier(host, {
+      tracer,
+      attributes: ({ provider }) => ({
+        "introspection.byok": provider !== "typesafe",
+      }),
+    });
     let asked: ClassifierContext | undefined;
     const driver = new DecisionDriver({
-      telemetry: { tracer },
+      telemetry: {
+        tracer,
+        attributes: () => ({ "introspection.byok": true }),
+      },
       models: [
         {
           provider: "typesafe",
@@ -217,6 +225,7 @@ describe("instrumentClassifier", () => {
     expect(spans()).toHaveLength(1);
     const { name, attributes } = spans()[0]!;
     expect(name).toBe("decide jev-latest");
+    expect(attributes["introspection.byok"]).toBe(false);
     expect(JSON.stringify(asked?.questions)).toContain("one-time 4821");
     expect(attributes["introspection.decision.questions"]).toContain('"Code"');
     expect(JSON.stringify(attributes)).not.toContain("one-time 4821");
