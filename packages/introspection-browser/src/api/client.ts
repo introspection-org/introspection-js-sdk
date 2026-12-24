@@ -29,13 +29,7 @@
  * before retrying.
  */
 
-import {
-  BrowserHttpClient,
-  LANE_QUERY_PARAM,
-  PROJECT_ID_QUERY_PARAM,
-  stripTrailingSlash,
-  toApiError,
-} from "./http.js";
+import { BrowserHttpClient, stripTrailingSlash, toApiError } from "./http.js";
 import { resolveBrowserFetch } from "./fetch.js";
 import {
   RoutinesClient,
@@ -186,37 +180,27 @@ export class IntrospectionApiClient {
   }
 
   /**
-   * Shows a task's browser inside `container`, live, to watch and never to use.
-   * Give the container a size; the picture is asked for at that width.
+   * Shows a browser inside `container`, live, to watch and never to use. Give
+   * the container a size; the picture is asked for at that width.
    *
-   * It waits for a browser that has not started and reconnects until the task
-   * ends. Only the member whose task it is may watch.
+   * `browserTaskId` is the agent's browser, a task of its own: a `browser` tool
+   * result names it in `details.browser`, as `{ provider: "introspection", id }`.
+   * It reconnects until that browser closes. Only the member whose task it is
+   * may watch.
    */
   showTaskBrowser(
-    taskId: string,
+    browserTaskId: string,
     container: HTMLElement,
     options?: ShowTaskBrowserOptions,
   ): TaskBrowserView {
     return showTaskBrowser(
       container,
-      {
-        task: () => this.tasks.get(taskId),
-        streamUrl: (width) => {
-          const url = new URL(
-            `${stripTrailingSlash(this.opts.dpUrl)}/v1/tasks/${encodeURIComponent(taskId)}/browser/stream`,
-          );
-          url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-          url.searchParams.set("width", String(width));
-          if (this.resolvedEnvironment)
-            url.searchParams.set(LANE_QUERY_PARAM, this.resolvedEnvironment);
-          if (this.resolvedProjectId)
-            url.searchParams.set(
-              PROJECT_ID_QUERY_PARAM,
-              this.resolvedProjectId,
-            );
-          return url.href;
-        },
-      },
+      // A browser is one run for its whole life, under its task's own id.
+      (width, signal) =>
+        this.tasks.runs.stream(browserTaskId, browserTaskId, {
+          width,
+          signal,
+        }),
       options,
     );
   }

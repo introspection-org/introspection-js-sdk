@@ -6,32 +6,37 @@ import { findChrome, launchChrome, type LaunchedChrome } from "./chrome";
 
 const chrome = findChrome();
 const DIST = "../../packages/introspection-browser/dist/api";
-/** A customer's page: the view, with the Data Plane's socket and task played by the test. */
+/** A customer's page: the view, with the browser's run played by the test. */
 const APP = `<!doctype html><style>body{margin:0}#view{width:400px;height:250px}</style>
 <div id="view"></div><script type="module">
 import { showTaskBrowser } from "/task-browser.js";
-window.sockets = [];
-window.WebSocket = class extends EventTarget {
-  static OPEN = 1;
-  constructor(url) { super(); this.url = url; this.sent = []; window.sockets.push(this); }
-  send(data) { this.sent.push(data); }
-  close() { this.closed = true; }
-  gives(message) { this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(message) })); }
-  drops(code, reason) { this.dispatchEvent(new CloseEvent("close", { code, reason })); }
-};
+window.runs = [];
 window.pages = [];
-window.taskStatus = "running";
-window.view = showTaskBrowser(document.getElementById("view"), {
-  task: async () => {
-    if (window.refuse) throw Object.assign(new Error("no"), { status: window.refuse });
-    return { status: window.taskStatus };
-  },
-  streamUrl: (width) => "ws://dp.test/stream?width=" + width,
-}, { onPage: (url) => window.pages.push(url), onEnded: (reason) => { window.ended = reason; } });
+// One attach to the browser's run, fed by the test.
+const run = (width, signal) => {
+  const waiting = [];
+  const queue = [];
+  const next = (step) => (waiting.length ? waiting.shift()(step) : queue.push(step));
+  const opened = {
+    width, signal,
+    gives: (name, value) => next(() => ({ value: { type: "CUSTOM", name, value }, done: false })),
+    ends: (status) => next(() => {
+      if (status) throw Object.assign(new Error("no"), { status });
+      return { done: true };
+    }),
+  };
+  window.runs.push(opened);
+  return { [Symbol.asyncIterator]: () => ({
+    next: async () => (queue.shift() ?? (await new Promise((r) => waiting.push(r))))(),
+  }) };
+};
+window.view = showTaskBrowser(document.getElementById("view"), run, {
+  onPage: (url) => window.pages.push(url), onEnded: (reason) => { window.ended = reason; },
+});
 window.frame = () => {
   const canvas = Object.assign(document.createElement("canvas"), { width: 320, height: 200 });
   canvas.getContext("2d").fillRect(0, 0, 320, 200);
-  return { type: "frame", data: canvas.toDataURL("image/jpeg").split(",")[1] };
+  return { data: canvas.toDataURL("image/jpeg").split(",")[1] };
 };
 </script>`;
 
@@ -50,9 +55,9 @@ describe.skipIf(!chrome)("a task's browser in a page", () => {
     if (exceptionDetails) throw new Error(exceptionDetails.text);
     return result.value;
   };
-  const sockets = (count: number) =>
+  const runs = (count: number) =>
     expect
-      .poll(() => evaluate("window.sockets?.length ?? 0"), { timeout: 5_000 })
+      .poll(() => evaluate("window.runs?.length ?? 0"), { timeout: 5_000 })
       .toBe(count);
 
   beforeAll(async () => {
@@ -86,7 +91,7 @@ describe.skipIf(!chrome)("a task's browser in a page", () => {
         flatten: true,
       })
     ).sessionId;
-    await sockets(1);
+    await runs(1);
   });
   afterAll(async () => {
     page?.close();
@@ -94,85 +99,73 @@ describe.skipIf(!chrome)("a task's browser in a page", () => {
     server?.close();
   });
 
-  it("draws the picture and sends nothing back", async () => {
-    expect(await evaluate("sockets[0].url")).toBe(
-      "ws://dp.test/stream?width=480",
-    );
+  it("draws the picture and takes no input", async () => {
+    expect(await evaluate("runs[0].width")).toBe(480);
     await evaluate(
-      "sockets[0].gives({type:'page',url:'https://shop.test/'}); sockets[0].gives(frame())",
+      "runs[0].gives('browser_page',{url:'https://shop.test/'}); runs[0].gives('browser_frame',frame())",
     );
     await expect
       .poll(() => evaluate("document.querySelector('canvas').width"))
       .toBe(320);
     expect(await evaluate("pages")).toEqual(["https://shop.test/"]);
-    for (const type of ["mousePressed", "mouseReleased"])
-      await page.send(
-        "Input.dispatchMouseEvent",
-        { type, x: 50, y: 50, button: "left", clickCount: 1 },
-        tab,
-      );
-    expect(await evaluate("sockets[0].sent")).toEqual([]);
+    expect(
+      await evaluate(
+        "document.getElementById('view').contains(document.elementFromPoint(50, 50)?.closest('canvas'))",
+      ),
+    ).toBe(false);
   });
 
   it("asks for a wider picture when it grows, and only then", async () => {
     await evaluate("document.getElementById('view').style.width = '460px'");
     await evaluate("document.getElementById('view').style.width = '1200px'");
-    await sockets(2);
-    expect(await evaluate("sockets.map((s) => [s.url, !!s.closed])")).toEqual([
-      ["ws://dp.test/stream?width=480", true],
-      ["ws://dp.test/stream?width=1280", false],
+    await runs(2);
+    expect(
+      await evaluate("runs.map((r) => [r.width, r.signal.aborted])"),
+    ).toEqual([
+      [480, true],
+      [1280, false],
     ]);
     // The one it replaced has no more say.
-    await evaluate("sockets[0].drops(1008, 'late')");
+    await evaluate("runs[0].ends(403)");
+    await new Promise((r) => setTimeout(r, 100));
     expect(await evaluate("window.ended ?? null")).toBeNull();
   });
 
-  it("shows a hosted browser's own page, taking no input, and keeps it across a reconnect", async () => {
+  it("shows a hosted browser's own page, taking no input, until another tab is in use", async () => {
     const hosted = (n: number, tab: string) =>
-      `sockets[${n}].gives({type:'hosted',url:'${origin}/live?session=${n}',tab:'${tab}'})`;
+      `runs[0].gives('browser_view',{url:'${origin}/live?session=${n}',tab:'${tab}'})`;
     const frames =
       "[...document.querySelectorAll('iframe')].map((f) => [new URL(f.src).search, getComputedStyle(f).pointerEvents])";
-    await evaluate(hosted(0, "a"));
-    const first = [["?session=0&navbar=false", "none"]];
-    expect(await evaluate(frames)).toEqual(first);
-    await evaluate("sockets[0].drops(1012, '')");
-    await sockets(2);
-    await evaluate(hosted(1, "a"));
-    expect(await evaluate(frames)).toEqual(first);
-    await evaluate(hosted(1, "b"));
-    expect(await evaluate(frames)).toEqual([
-      ["?session=1&navbar=false", "none"],
-    ]);
-  });
-
-  it("waits for a browser until the task is over", async () => {
-    await evaluate("sockets[0].drops(4009, '')");
-    await sockets(2);
-    await evaluate("taskStatus = 'completed'; sockets[1].drops(4009, '')");
-    await expect
-      .poll(() => evaluate("window.ended"), { timeout: 5_000 })
-      .toBe("The browser has closed");
-    await sockets(2);
+    for (const [n, tab, shown] of [
+      [0, "a", 0],
+      // A reconnect brings the same tab a new address.
+      [1, "a", 0],
+      [2, "b", 2],
+    ] as const) {
+      await evaluate(hosted(n, tab));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(await evaluate(frames)).toEqual([
+        [`?session=${shown}&navbar=false`, "none"],
+      ]);
+    }
   });
 
   it.each([
-    ["sockets[0].drops(1008, 'Not yours')", "Not yours"],
-    ["refuse = 404; sockets[0].drops(1006, '')", "This task cannot be opened"],
-  ])("stops when it is refused: %s", async (refuse, reason) => {
-    await evaluate(refuse);
-    await expect
-      .poll(() => evaluate("window.ended"), { timeout: 5_000 })
-      .toBe(reason);
-    await sockets(1);
+    ["runs[0].ends()", "The browser has closed"],
+    ["runs[0].ends(403)", "This browser cannot be watched"],
+  ])("says why there is no more to see: %s", async (end, reason) => {
+    await evaluate(end);
+    await expect.poll(() => evaluate("window.ended")).toBe(reason);
+    await runs(1);
   });
 
   it("leaves nothing behind when closed", async () => {
-    await evaluate("view.close(); sockets[0].drops(1006, '')");
+    await evaluate("view.close(); runs[0].ends()");
     expect(
       await evaluate("document.getElementById('view').childElementCount"),
     ).toBe(0);
-    expect(await evaluate("sockets[0].closed")).toBe(true);
-    await new Promise((r) => setTimeout(r, 1_200));
-    await sockets(1);
+    expect(await evaluate("runs[0].signal.aborted")).toBe(true);
+    expect(await evaluate("window.ended ?? null")).toBeNull();
+    await runs(1);
   });
 });

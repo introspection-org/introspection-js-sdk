@@ -1,8 +1,4 @@
-import type {
-  LiveViewOutput,
-  Task,
-  TaskStatus,
-} from "@introspection-sdk/types";
+import type { AGUIEvent, LiveViewOutput } from "@introspection-sdk/types";
 import { mountLiveView } from "./live-view.js";
 
 export interface ShowTaskBrowserOptions {
@@ -19,24 +15,13 @@ export interface TaskBrowserView {
   close(): void;
 }
 
-/** What the client gives this module: a task's status, and the stream's address. */
-export interface TaskBrowserSource {
-  task(): Promise<Pick<Task, "status">>;
-  streamUrl(width: number): string;
-}
+/** What the client gives this module: the browser task's run, pictures at most `width` wide. */
+export type TaskBrowserSource = (
+  width: number,
+  signal: AbortSignal,
+) => AsyncIterable<AGUIEvent>;
 
-type TaskBrowserMessage =
-  | LiveViewOutput
-  /** The page its provider shows a hosted browser on. The address drives the browser: never keep or log it. */
-  | { type: "hosted"; url: string; tab: string };
-
-const RETRY_MS = 1_000;
 const RESIZED_MS = 300;
-const CLOSE_ABNORMAL = 1006;
-const CLOSE_RECONNECT = 1012;
-const CLOSE_NO_BROWSER = 4009;
-const RETRIED = new Set([CLOSE_ABNORMAL, CLOSE_RECONNECT, CLOSE_NO_BROWSER]);
-const OVER = new Set<TaskStatus>(["completed", "failed", "cancelled"]);
 
 /** The picture's width: as sharp as this screen shows it, in steps so a drag does not reopen the stream. */
 const pictureWidth = (container: HTMLElement) => {
@@ -44,7 +29,7 @@ const pictureWidth = (container: HTMLElement) => {
   return Math.min(1_920, Math.max(160, Math.ceil(pixels / 160) * 160));
 };
 
-/** Shows a task's browser inside `container`, to watch and never to use. */
+/** Shows a browser task's run inside `container`, to watch and never to use. */
 export function showTaskBrowser(
   container: HTMLElement,
   source: TaskBrowserSource,
@@ -92,7 +77,7 @@ export function showTaskBrowser(
   };
 
   let closed = false;
-  let socket: WebSocket | undefined;
+  let watching = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let width = pictureWidth(root);
 
@@ -100,7 +85,7 @@ export function showTaskBrowser(
     closed = true;
     clearTimeout(timer);
     sizes.disconnect();
-    socket?.close();
+    watching.abort();
   };
   const end = (reason: string) => {
     if (closed) return;
@@ -108,38 +93,26 @@ export function showTaskBrowser(
     page?.frame.remove();
     options.onEnded?.(reason);
   };
-  const later = (ms: number) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => void open(), ms);
-  };
   const open = async () => {
-    let status: TaskStatus;
+    const { signal } = (watching = new AbortController());
+    let reason = "The browser has closed";
     try {
-      // A WebSocket cannot renew an expired session; this request does.
-      ({ status } = await source.task());
+      for await (const event of source(width, signal)) {
+        if (signal.aborted) return;
+        if (event.type !== "CUSTOM") continue;
+        const { name, value } = event;
+        if (name === "browser_page") draw({ type: "page", url: value.url });
+        else if (name === "browser_frame")
+          draw({ type: "frame", data: value.data });
+        // The address drives the browser: never keep or log it.
+        else if (name === "browser_view") showHosted(value.url, value.tab);
+      }
     } catch (err) {
-      const refused = (err as { status?: number }).status;
-      if (refused && refused >= 400 && refused < 500)
-        return end("This task cannot be opened");
-      if (!closed) later(RETRY_MS);
-      return;
+      const status = (err as { status?: number }).status;
+      if (status && status >= 400 && status < 500)
+        reason = "This browser cannot be watched";
     }
-    if (closed) return;
-    if (OVER.has(status)) return end("The browser has closed");
-    const opened = new WebSocket(source.streamUrl(width));
-    socket = opened;
-    opened.addEventListener("message", (event) => {
-      if (closed || socket !== opened) return;
-      const message = JSON.parse(event.data as string) as TaskBrowserMessage;
-      if (message.type === "hosted") showHosted(message.url, message.tab);
-      else draw(message);
-    });
-    opened.addEventListener("close", ({ code, reason }) => {
-      if (closed || socket !== opened) return;
-      // No browser yet is a sandbox still starting, or an agent that has not opened one.
-      if (RETRIED.has(code)) later(RETRY_MS);
-      else end(reason || "The browser has closed");
-    });
+    if (!signal.aborted) end(reason);
   };
 
   const sizes = new ResizeObserver(() => {
@@ -147,10 +120,9 @@ export function showTaskBrowser(
     // Its provider's page fits itself to the frame.
     if (closed || page || next === width || root.clientWidth === 0) return;
     width = next;
-    const before = socket;
-    socket = undefined;
-    before?.close();
-    later(RESIZED_MS);
+    watching.abort();
+    clearTimeout(timer);
+    timer = setTimeout(() => void open(), RESIZED_MS);
   });
   sizes.observe(root);
   void open();

@@ -91,6 +91,7 @@ class FakeHttp {
   streamCalls = 0;
   /** The `Last-Event-ID` header seen on each attach (null when absent). */
   lastEventIds: (string | null)[] = [];
+  queries: unknown[] = [];
 
   constructor(private readonly streams: Array<() => Response>) {}
 
@@ -100,8 +101,10 @@ class FakeHttp {
 
   async stream(opts: {
     path: string;
+    query?: Record<string, unknown>;
     headers?: Record<string, string>;
   }): Promise<Response> {
+    this.queries.push(opts.query);
     this.lastEventIds.push(opts.headers?.["Last-Event-ID"] ?? null);
     const factory = this.streams[this.streamCalls];
     this.streamCalls += 1;
@@ -133,6 +136,15 @@ describe("stream (transparent resume)", () => {
     expect(await deltas(http, FAST)).toEqual(["a", "b"]);
     expect(http.streamCalls).toBe(1);
     expect(http.lastEventIds).toEqual(["0"]); // replay output produced before the first attach
+  });
+
+  it("asks for a browser's pictures at the same width on every attach", async () => {
+    const http = new FakeHttp([
+      severed(content("1", "a")),
+      clean(content("2", "b"), FINISH),
+    ]);
+    await deltas(http, { ...FAST, width: 480 });
+    expect(http.queries).toEqual([{ width: 480 }, { width: 480 }]);
   });
 
   it("mid-turn drop → re-attaches with Last-Event-ID, gap-free", async () => {
