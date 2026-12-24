@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   BrowserSession,
+  CdpConnection,
   captureState,
   launchBrowser,
   loadState,
@@ -81,6 +82,19 @@ describe("sign-in without a browser", () => {
       ),
     ).rejects.toThrow("not approved: app.example.test");
   });
+  it.each(["https://unrelated.test", "null", ""])(
+    "refuses an approved site's cookie from inside %j",
+    async (topLevelSite) => {
+      const partitionKey = { topLevelSite, hasCrossSiteAncestor: true };
+      await expect(
+        loadState(
+          "ws://127.0.0.1:1",
+          { cookies: [{ ...cookie, partitionKey }], origins: [] },
+          { domains: ["app.example.test"] },
+        ),
+      ).rejects.toThrow("not approved: app.example.test in");
+    },
+  );
   it("needs a site to capture", async () => {
     await expect(
       captureState("ws://127.0.0.1:1", { domains: [] }),
@@ -165,6 +179,30 @@ describe.skipIf(!chrome)("sign-in", { timeout: 60_000 }, () => {
       "host_session",
     );
     expect(await read(theirs, "bank.test")).toContain("cookies: none");
+  });
+
+  it("leaves behind an approved site's cookies set inside another website", async () => {
+    const mine = await launch("partitioned");
+    const cdp = await CdpConnection.connect(mine.endpoint);
+    const inside = (name: string, site: string) => ({
+      name,
+      value: "v",
+      url: "https://app.example.test/",
+      secure: true,
+      sameSite: "None",
+      partitionKey: { topLevelSite: site, hasCrossSiteAncestor: false },
+    });
+    await cdp.send("Storage.setCookies", {
+      cookies: [
+        inside("own", "https://example.test"),
+        inside("embedded", "https://unrelated.test"),
+      ],
+    });
+    cdp.close();
+    const domains = ["app.example.test"];
+    const state = await captureState(mine.endpoint, { domains });
+    expect(state.cookies.map((c) => c.name)).toEqual(["own"]);
+    await loadState(mine.endpoint, state, { domains });
   });
 
   it("leaves no extra tab behind and keeps the profile between runs", async () => {

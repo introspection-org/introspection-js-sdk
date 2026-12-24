@@ -50,10 +50,26 @@ function requireDomains(domains: string[]): void {
 }
 
 /**
- * Whether an approved site would be sent this cookie. A sign-in on
- * `app.example.com` is often kept in a `.example.com` cookie, so that counts.
+ * Whether an approved site would be sent this cookie. One set while its site was
+ * embedded in another website belongs to the visit there, so that must be approved too.
  */
-function cookieAllowed(domain: string, domains: string[]): boolean {
+function cookieAllowed(
+  { domain, partitionKey }: Pick<StoredCookie, "domain" | "partitionKey">,
+  domains: string[],
+): boolean {
+  if (!domainAllowed(domain, domains)) return false;
+  if (!partitionKey) return true;
+  const { topLevelSite } = partitionKey;
+  if (!URL.canParse(topLevelSite)) return false;
+  const { hostname } = new URL(topLevelSite);
+  return hostname !== "" && domainAllowed(`.${hostname}`, domains);
+}
+
+/**
+ * A sign-in on `app.example.com` is often kept in a `.example.com` cookie, so
+ * that counts.
+ */
+function domainAllowed(domain: string, domains: string[]): boolean {
   const host = domain.replace(/^\./, "").toLowerCase();
   if (hostAllowed(`https://${host}`, domains)) return true;
   if (!domain.startsWith(".")) return false;
@@ -168,7 +184,7 @@ export async function captureState(
     ]);
     const state: StorageState = {
       cookies: cookies
-        .filter((cookie) => cookieAllowed(cookie.domain, options.domains))
+        .filter((cookie) => cookieAllowed(cookie, options.domains))
         .map((cookie) => ({
           name: cookie.name,
           value: cookie.value,
@@ -205,8 +221,10 @@ export async function loadState(
   requireDomains(options.domains);
   const outside = [
     ...state.cookies
-      .filter((cookie) => !cookieAllowed(cookie.domain, options.domains))
-      .map((cookie) => cookie.domain),
+      .filter((cookie) => !cookieAllowed(cookie, options.domains))
+      .map(({ domain, partitionKey }) =>
+        partitionKey ? `${domain} in ${partitionKey.topLevelSite}` : domain,
+      ),
     ...state.origins
       .filter(({ origin }) => !hostAllowed(origin, options.domains))
       .map(({ origin }) => origin),
