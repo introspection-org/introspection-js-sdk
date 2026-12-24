@@ -163,7 +163,7 @@ span, which is how the runtime marks a managed call
 off, for a client that is already instrumented.
 
 A call whose provider reported no input or output token count is marked
-`introspection.usage.missing: true` (`USAGE_MISSING`), so usage that billing
+`introspection.usage.missing: true`, so usage that billing
 would read as zero can be found rather than silently lost.
 
 ```ts

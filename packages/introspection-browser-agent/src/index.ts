@@ -1,10 +1,5 @@
-export { CdpConnection, resolveCdpUrl } from "./cdp.js";
-export type { CdpConnectOptions, CdpError, CdpEvent } from "./cdp.js";
-export { PAGE_SCRIPT, PAGE_SCRIPT_VERSION } from "./page-script.js";
-export { BrowserSession, hostAllowed } from "./session.js";
+export { BrowserSession } from "./session.js";
 export type { BrowserSessionOptions } from "./session.js";
-export { MAX_PRESS_KEYS, NAMED_KEYS, parseChord } from "./keys.js";
-export type { KeyChord, KeyDefinition } from "./keys.js";
 export type {
   RecordedEvent,
   Recording,
@@ -12,11 +7,8 @@ export type {
   RecordingLine,
   RecordingOptions,
 } from "./recording.js";
-export { renderTable } from "./table.js";
-export { traceModelCall, USAGE_MISSING } from "./telemetry.js";
-export type { DriverTelemetry, ModelCall, ModelUsage } from "./telemetry.js";
 export type { RunOptions, RunResult, RunStatus } from "./run.js";
-export { BROWSER_COMMANDS, createBrowserTool } from "./tool.js";
+export { createBrowserTool } from "./tool.js";
 export type {
   BrowserCommand,
   BrowserTool,
@@ -33,41 +25,24 @@ export type {
   Screenshot,
   TabInfo,
 } from "./types.js";
-export { ClaudeDriver } from "./drivers/claude.js";
+export { DecisionDriver, jevModel } from "./drivers/jev.js";
 export type {
-  AnthropicClientLike,
-  ClaudeDriverOptions,
-} from "./drivers/claude.js";
-export {
-  DecisionDriver,
-  jevModel,
-  JEV_OPERATION,
-  summarizeHead,
-  validateAnswer,
-} from "./drivers/jev.js";
-export type {
-  Answer,
   DecisionAnswers,
   DecisionDriverOptions,
   DecisionModel,
   DecisionRequest,
   JevModelOptions,
 } from "./drivers/jev.js";
+export { ClaudeDriver } from "./drivers/claude.js";
+export type { ClaudeDriverOptions } from "./drivers/claude.js";
 export { OpenAICompatibleDriver } from "./drivers/openai-compatible.js";
 export type { OpenAICompatibleDriverOptions } from "./drivers/openai-compatible.js";
-export {
-  DEFAULT_GATE_POLICY,
-  GatedDriver,
-  reviewReason,
-} from "./drivers/gated.js";
+export { GatedDriver } from "./drivers/gated.js";
 export type { GatePolicy } from "./drivers/gated.js";
-export { DECISION_OPS, SYSTEM_PROMPT, historyText } from "./drivers/types.js";
+export type { DriverTelemetry, ModelUsage } from "./telemetry.js";
 export type {
   Decision,
-  DecisionOp,
-  DecisionSignal,
   Driver,
-  HeadSummary,
   StepInput,
   StepRecord,
 } from "./drivers/types.js";

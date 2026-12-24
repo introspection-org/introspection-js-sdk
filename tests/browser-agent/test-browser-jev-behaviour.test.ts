@@ -3,11 +3,11 @@
 // real model; these pin the rules jev-ultrafast taught us.
 import { describe, expect, it } from "vitest";
 import {
-  validateAnswer,
   type Observation,
   type StepInput,
   type StepRecord,
 } from "@introspection-sdk/browser-agent";
+import { validateAnswer } from "../../packages/introspection-browser-agent/src/drivers/jev.js";
 import { fakeJev, jevDriver } from "./jev-fake";
 
 const page = (over: Partial<Observation> = {}): Observation => ({

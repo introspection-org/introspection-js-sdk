@@ -1,10 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Polly } from "@pollyjs/core";
 import {
-  summarizeHead,
   type Observation,
   type StepInput,
 } from "@introspection-sdk/browser-agent";
+import { summarizeHead } from "../../packages/introspection-browser-agent/src/drivers/jev.js";
 import { jevDriver } from "./jev-fake.js";
 import {
   ensureEnvVarsForReplay,

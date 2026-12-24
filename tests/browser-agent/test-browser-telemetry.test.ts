@@ -7,13 +7,13 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Polly } from "@pollyjs/core";
 import {
   ClaudeDriver,
-  JEV_OPERATION,
   OpenAICompatibleDriver,
-  USAGE_MISSING,
-  type AnthropicClientLike,
   type Observation,
   type StepInput,
 } from "@introspection-sdk/browser-agent";
+import type { AnthropicClientLike } from "../../packages/introspection-browser-agent/src/drivers/claude.js";
+import { JEV_OPERATION } from "../../packages/introspection-browser-agent/src/drivers/jev.js";
+import { USAGE_MISSING } from "../../packages/introspection-browser-agent/src/telemetry.js";
 import {
   ensureEnvVarsForReplay,
   pollyEndpoints,

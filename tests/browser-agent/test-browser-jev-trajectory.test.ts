@@ -15,15 +15,15 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Polly } from "@pollyjs/core";
 import {
   ClaudeDriver,
-  DECISION_OPS,
   OpenAICompatibleDriver,
-  USAGE_MISSING,
-  renderTable,
   type Decision,
   type Driver,
   type Observation,
   type StepRecord,
 } from "@introspection-sdk/browser-agent";
+import { DECISION_OPS } from "../../packages/introspection-browser-agent/src/drivers/types.js";
+import { renderTable } from "../../packages/introspection-browser-agent/src/table.js";
+import { USAGE_MISSING } from "../../packages/introspection-browser-agent/src/telemetry.js";
 import { jevDriver } from "./jev-fake.js";
 import {
   ensureEnvVarsForReplay,

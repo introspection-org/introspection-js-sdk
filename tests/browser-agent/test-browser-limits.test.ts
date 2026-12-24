@@ -4,11 +4,11 @@ import type { AddressInfo } from "node:net";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   BrowserSession,
-  CdpConnection,
   createBrowserTool,
   type Driver,
   type Observation,
 } from "@introspection-sdk/browser-agent";
+import { CdpConnection } from "../../packages/introspection-browser-agent/src/cdp.js";
 import { findChrome, launchChrome, type LaunchedChrome } from "./chrome";
 
 const chrome = findChrome();

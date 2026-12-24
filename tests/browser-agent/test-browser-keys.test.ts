@@ -6,10 +6,10 @@ import { createServer, type Server } from "node:http";
 import {
   BrowserSession,
   createBrowserTool,
-  parseChord,
   type Decision,
   type Driver,
 } from "@introspection-sdk/browser-agent";
+import { parseChord } from "../../packages/introspection-browser-agent/src/keys.js";
 import { findChrome, launchChrome, type LaunchedChrome } from "./chrome";
 import { fakeJev, jevDriver } from "./jev-fake";
 
