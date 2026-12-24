@@ -1,6 +1,6 @@
 {
   "name": "@introspection-sdk/browser-agent",
-  "version": "0.0.0",
+  "version": "0.57.2",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
