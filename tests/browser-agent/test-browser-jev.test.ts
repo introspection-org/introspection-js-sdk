@@ -1,11 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Polly } from "@pollyjs/core";
 import {
-  JevDriver,
   summarizeHead,
   type Observation,
   type StepInput,
 } from "@introspection-sdk/browser-agent";
+import { jevDriver } from "./jev-fake.js";
 import {
   ensureEnvVarsForReplay,
   pollyEndpoints,
@@ -88,7 +88,7 @@ describe("summarizeHead", () => {
   });
 });
 
-describe("JevDriver (recorded)", () => {
+describe("DecisionDriver on Jev (recorded)", () => {
   let polly: Polly | null = null;
 
   beforeAll(() => {
@@ -106,10 +106,8 @@ describe("JevDriver (recorded)", () => {
     await polly?.stop();
   });
 
-  const driver = (
-    over: Partial<ConstructorParameters<typeof JevDriver>[0]> = {},
-  ) =>
-    new JevDriver({
+  const driver = (over: Partial<Parameters<typeof jevDriver>[0]> = {}) =>
+    jevDriver({
       apiKey: process.env.TYPESAFE_API_KEY,
       baseUrl: pollyEndpoints.typesafe.base,
       ...over,

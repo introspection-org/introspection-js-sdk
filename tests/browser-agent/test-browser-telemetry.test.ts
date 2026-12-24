@@ -8,7 +8,6 @@ import type { Polly } from "@pollyjs/core";
 import {
   ClaudeDriver,
   JEV_OPERATION,
-  JevDriver,
   OpenAICompatibleDriver,
   USAGE_MISSING,
   type AnthropicClientLike,
@@ -21,7 +20,7 @@ import {
   setupPolly,
 } from "../polly-setup";
 import { piTracing } from "../observability/pi-fixtures";
-import { fakeJev } from "./jev-fake";
+import { fakeJev, jevDriver } from "./jev-fake";
 
 const tracing = piTracing();
 afterEach(() => tracing.exporter.reset());
@@ -59,7 +58,7 @@ const input: StepInput = {
   step: 0,
 };
 
-describe("JevDriver spans (recorded)", () => {
+describe("DecisionDriver on Jev spans (recorded)", () => {
   const TRAJECTORY = JSON.parse(
     readFileSync(
       new URL("./fixtures/wikipedia-chromium.json", import.meta.url),
@@ -93,7 +92,7 @@ describe("JevDriver spans (recorded)", () => {
 
   it("records the request, the model that answered and its token usage", async () => {
     if (!polly) return;
-    await new JevDriver({
+    await jevDriver({
       apiKey: process.env.TYPESAFE_API_KEY,
       baseUrl: pollyEndpoints.typesafe.base,
       slots: TRAJECTORY.slots,
@@ -129,7 +128,7 @@ describe("driver spans", () => {
         status: 429,
       })) as unknown as typeof globalThis.fetch;
     await expect(
-      new JevDriver({ fetch, retryDelayMs: 1 }).decide(input),
+      jevDriver({ fetch, retryDelayMs: 1 }).decide(input),
     ).rejects.toThrow(/HTTP 429/);
     const [span] = await spans();
     expect(span!.attributes["error.type"]).toBe("429");
@@ -215,11 +214,11 @@ describe("driver spans", () => {
 
   it("flags a call whose provider reported no usage", async () => {
     const withUsage = fakeJev({ operation: "WAIT" });
-    await new JevDriver({ fetch: withUsage.fetch }).decide(input);
+    await jevDriver({ fetch: withUsage.fetch }).decide(input);
     const partial = fakeJev({ operation: "WAIT" }, { input_tokens: 10 });
-    await new JevDriver({ fetch: partial.fetch }).decide(input);
+    await jevDriver({ fetch: partial.fetch }).decide(input);
     const none = fakeJev({ operation: "WAIT" }, null);
-    await new JevDriver({ fetch: none.fetch }).decide(input);
+    await jevDriver({ fetch: none.fetch }).decide(input);
 
     const [counted, halfCounted, uncounted] = await spans();
     expect(counted!.attributes[USAGE_MISSING]).toBeUndefined();
@@ -230,7 +229,7 @@ describe("driver spans", () => {
 
   it("emits nothing when telemetry is off", async () => {
     const { fetch } = fakeJev({ operation: "WAIT" });
-    await new JevDriver({ fetch, telemetry: false }).decide(input);
+    await jevDriver({ fetch, telemetry: false }).decide(input);
     expect(await spans()).toHaveLength(0);
   });
 });

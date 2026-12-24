@@ -40,8 +40,8 @@ export type {
 } from "./drivers/claude.js";
 export {
   DecisionDriver,
+  jevModel,
   JEV_OPERATION,
-  JevDriver,
   summarizeHead,
   validateAnswer,
 } from "./drivers/jev.js";
@@ -51,7 +51,7 @@ export type {
   DecisionDriverOptions,
   DecisionModel,
   DecisionRequest,
-  JevDriverOptions,
+  JevModelOptions,
 } from "./drivers/jev.js";
 export { OpenAICompatibleDriver } from "./drivers/openai-compatible.js";
 export type { OpenAICompatibleDriverOptions } from "./drivers/openai-compatible.js";

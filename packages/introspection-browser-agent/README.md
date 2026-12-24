@@ -15,12 +15,12 @@ TypeSafe's own `@typesafe-ai/sdk`.
   it, and an autocomplete field until its suggestions stop changing.
   `observe({ scope: "viewport" })` returns only what is on screen, which is
   what a decision model should see.
-- **Drivers.** `JevDriver` (TypeSafe's decision model through
-  `@typesafe-ai/sdk`: operation and target in one request, about 200 ms, on the
+- **Drivers.** `DecisionDriver` (a decision model such as TypeSafe's Jev:
+  operation and target in one request, about 200 ms, on the
   viewport, with each answer validated before it acts), `ClaudeDriver`,
   `OpenAICompatibleDriver`, and
   `GatedDriver`, which re-decides only the steps the fast driver is unsure of.
-  `JevDriver` follows the loop of
+  `DecisionDriver` follows the loop of
   [`browser-use/jev-ultrafast`](https://github.com/browser-use/jev-ultrafast),
   Browser Use and TypeSafe's Python reference agent. That repository is our
   behavioural reference, not a dependency.
@@ -95,7 +95,8 @@ import {
   BrowserSession,
   ClaudeDriver,
   GatedDriver,
-  JevDriver,
+  DecisionDriver,
+  jevModel,
 } from "@introspection-sdk/browser-agent";
 
 const session = await BrowserSession.connect("http://127.0.0.1:9222", {
@@ -104,8 +105,8 @@ const session = await BrowserSession.connect("http://127.0.0.1:9222", {
 await session.navigate({ url: "https://en.wikipedia.org/wiki/Main_Page" });
 
 const claude = new ClaudeDriver({ client: new Anthropic() });
-const jev = new JevDriver({
-  apiKey: process.env.TYPESAFE_API_KEY,
+const jev = new DecisionDriver({
+  models: [jevModel({ apiKey: process.env.TYPESAFE_API_KEY })],
   textDriver: claude,
 });
 
@@ -119,13 +120,11 @@ console.log(result.status, result.steps.length, `${result.elapsedMs} ms`);
 ```
 
 Values the task already knows can skip the text model entirely:
-`new JevDriver({ apiKey, slots: { search: "Chromium" } })` types `Chromium`
-into any field whose name contains "search".
+`slots: { search: "Chromium" }` on the driver types `Chromium` into any field whose name contains "search".
 
-`JevDriver` calls TypeSafe directly. `DecisionDriver` runs the same loop on any
-decision models, in order: a failed request moves to the next, and later steps
-stay there. Each entry says how to ask one model, so a host can route it
-through its own client:
+`jevModel` calls Jev at TypeSafe directly. `models` takes any decision models, in
+order: a failed request moves to the next, and later steps stay there. Each entry
+says how to ask one model, so a host can route it through its own client:
 
 ```ts
 new DecisionDriver({
@@ -135,7 +134,7 @@ new DecisionDriver({
 
 Put `new ClaudeDriver({ client, vision: true })` last in the ladder. That rung
 sees a screenshot at every step and can answer with a key press or a click at
-a point in the screenshot. `JevDriver` can also choose
+a point in the screenshot. `DecisionDriver` can also choose
 Enter and Escape.
 
 `ClaudeDriver` takes an `@anthropic-ai/sdk` client you construct, so the
@@ -149,12 +148,11 @@ Every model call a driver makes is an OpenTelemetry GenAI client span, the
 same shape `@introspection-sdk/introspection-pi` gives a Pi chat call, so
 browser steps are counted and billed like any other model usage:
 
-| Driver                   | Span                                                               | Usage recorded                                                              |
-| ------------------------ | ------------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| `DecisionDriver`         | `decide {model}`, the entry's `provider`, one for each model tried | the usage the entry returns                                                 |
-| `JevDriver`              | `decide {model}`, provider `typesafe`                              | input and output tokens, and the Jev version that answered                  |
-| `ClaudeDriver`           | `chat {model}`, provider `anthropic`                               | input tokens (cache reads and writes included), output tokens, cache counts |
-| `OpenAICompatibleDriver` | `chat {model}`, provider `openai` or `provider`                    | input tokens (cached included once), output tokens, cached count            |
+| Driver                   | Span                                                               | Usage recorded                                                                        |
+| ------------------------ | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `DecisionDriver`         | `decide {model}`, the entry's `provider`, one for each model tried | the usage the entry returns; for `jevModel`, tokens and the Jev version that answered |
+| `ClaudeDriver`           | `chat {model}`, provider `anthropic`                               | input tokens (cache reads and writes included), output tokens, cache counts           |
+| `OpenAICompatibleDriver` | `chat {model}`, provider `openai` or `provider`                    | input tokens (cached included once), output tokens, cached count                      |
 
 Spans go to the global tracer provider, so an app that has set one up (the
 Introspection runtime does) exports them with no further wiring, and they nest
@@ -169,8 +167,8 @@ A call whose provider reported no input or output token count is marked
 would read as zero can be found rather than silently lost.
 
 ```ts
-new JevDriver({
-  baseUrl,
+new DecisionDriver({
+  models: [jevModel({ baseUrl })],
   telemetry: { attributes: () => ({ "introspection.byok": !managed }) },
 });
 ```

@@ -5,14 +5,13 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createServer, type Server } from "node:http";
 import {
   BrowserSession,
-  JevDriver,
   createBrowserTool,
   parseChord,
   type Decision,
   type Driver,
 } from "@introspection-sdk/browser-agent";
 import { findChrome, launchChrome, type LaunchedChrome } from "./chrome";
-import { fakeJev } from "./jev-fake";
+import { fakeJev, jevDriver } from "./jev-fake";
 
 const chrome = findChrome();
 
@@ -194,7 +193,7 @@ describe.skipIf(!chrome)("press and clickAt against Chromium", () => {
   });
 });
 
-describe("JevDriver press operations", () => {
+describe("DecisionDriver on Jev press operations", () => {
   const observation = {
     version: "browser.v1",
     tab_id: "t",
@@ -215,13 +214,13 @@ describe("JevDriver press operations", () => {
 
   it("offers PRESS_ENTER and PRESS_ESCAPE unless turned off", async () => {
     const off = fakeJev({ operation: "WAIT" });
-    await new JevDriver({ fetch: off.fetch, press: false }).decide(input);
+    await jevDriver({ fetch: off.fetch, press: false }).decide(input);
     expect(
       Object.keys(off.bodies[0]!.questions.operation.criteria),
     ).not.toContain("PRESS_ENTER");
 
     const on = fakeJev({ operation: "PRESS_ENTER" });
-    const d = await new JevDriver({ fetch: on.fetch }).decide(input);
+    const d = await jevDriver({ fetch: on.fetch }).decide(input);
     expect(Object.keys(on.bodies[0]!.questions.operation.criteria)).toEqual(
       expect.arrayContaining(["PRESS_ENTER", "PRESS_ESCAPE"]),
     );
