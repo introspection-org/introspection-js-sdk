@@ -507,8 +507,8 @@ export const DecisionAttr = {
 
 /**
  * OTel context key for the span of a model call its caller already records.
- * `instrumentClassifier` adds the questions and answers to that span rather
- * than recording the call a second time.
+ * `instrumentClassifier` adds the host's attributes, the questions and the
+ * answers to that span rather than recording the call a second time.
  */
 export const RECORDED_CALL_KEY = Symbol.for("introspection.recorded_call");
 

@@ -75,7 +75,10 @@ export function instrumentClassifier(
     const active = otelContext.active();
     const recorded = active.getValue(RECORDED_CALL_KEY) as Span | undefined;
     if (recorded) {
-      recorded.setAttribute(DecisionAttr.QUESTIONS, questionsText(context));
+      recorded.setAttributes({
+        ...opts.attributes?.(model),
+        [DecisionAttr.QUESTIONS]: questionsText(context),
+      });
       const result = await classify(model, context, options);
       if (result.stopReason === "stop")
         recorded.setAttribute(
