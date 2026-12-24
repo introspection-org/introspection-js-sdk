@@ -101,6 +101,8 @@ export class BrowserSession {
   private readonly attaching = new Map<string, Promise<Tab>>();
   private activeTab: string | null = null;
   private recorder: Recorder | null = null;
+  /** Tabs the agent acted on, and those they opened: in someone's own Chrome, the rest are theirs. */
+  private readonly used = new Set<string>();
   private readonly eventListeners = new Set<(event: BrowserEvent) => void>();
 
   private constructor(
@@ -173,7 +175,7 @@ export class BrowserSession {
       scope?: "page" | "viewport";
     } = {},
   ): Promise<Observation> {
-    const tab = this.tab(opts.tab_id);
+    const tab = await this.use(opts.tab_id);
     const args = [
       { cursor: opts.cursor ?? 0, limit: opts.limit, scope: opts.scope },
     ];
@@ -215,7 +217,7 @@ export class BrowserSession {
     files?: string[];
     tab_id?: string;
   }): Promise<{ ok: true; value?: string }> {
-    const tab = this.tab(opts.tab_id);
+    const tab = await this.use(opts.tab_id);
     switch (opts.action) {
       case "click": {
         const at = (await this.call(tab, "locate", [opts.element])) as {
@@ -333,7 +335,7 @@ export class BrowserSession {
       );
     }
     const chords = opts.keys.map(parseChord);
-    const tab = this.tab(opts.tab_id);
+    const tab = await this.use(opts.tab_id);
     for (const { key, modifiers } of chords) {
       const event = {
         key: key.key,
@@ -376,7 +378,7 @@ export class BrowserSession {
     y: number;
     tab_id?: string;
   }): Promise<{ ok: true }> {
-    const tab = this.tab(opts.tab_id);
+    const tab = await this.use(opts.tab_id);
     if (!tab.screenshotScale) {
       throw new BrowserError(
         "invalid_argument",
@@ -417,7 +419,7 @@ export class BrowserSession {
         active: true,
       };
     }
-    const tab = this.tab(opts.tab_id);
+    const tab = await this.use(opts.tab_id, opts.url);
     const loaded = this.cdp
       .waitFor(loadEnded(tab), 20_000)
       .catch(() => undefined);
@@ -454,7 +456,7 @@ export class BrowserSession {
     direction: "up" | "down";
     tab_id?: string;
   }): Promise<{ moved: boolean; y: number }> {
-    const tab = this.tab(opts.tab_id);
+    const tab = await this.use(opts.tab_id);
     const out = (await this.call(tab, "scroll", [opts.direction])) as {
       moved: boolean;
       y: number;
@@ -468,7 +470,7 @@ export class BrowserSession {
    * `screenshotMaxWidth` wide, whatever the device pixel ratio.
    */
   async screenshot(opts: { tab_id?: string } = {}): Promise<Screenshot> {
-    const tab = this.tab(opts.tab_id);
+    const tab = await this.use(opts.tab_id);
     const view = (await this.evaluate(
       tab,
       "({ x: scrollX, y: scrollY, w: innerWidth, h: innerHeight, dpr: devicePixelRatio })",
@@ -515,8 +517,8 @@ export class BrowserSession {
   }
 
   /**
-   * Records every tab, open now or later, until `stop`. Stop it before
-   * `close`, which drops whatever has not been handed over yet.
+   * Records each tab the agent uses, and any that one opens, until `stop`.
+   * Stop it before `close`, which drops whatever has not been handed over yet.
    */
   async record(options: RecordingOptions): Promise<Recording> {
     if (this.recorder) {
@@ -524,7 +526,9 @@ export class BrowserSession {
     }
     const recorder = await Recorder.create(this.cdp, options);
     this.recorder = recorder;
-    for (const tab of this.tabs.values()) await recorder.add(tab);
+    for (const tab of this.tabs.values())
+      if (this.used.has(tab.targetId) && this.allows(tab.url))
+        await recorder.add(tab);
     return {
       flush: () => recorder.flush(),
       stop: async () => {
@@ -559,12 +563,28 @@ export class BrowserSession {
     return tab;
   }
 
+  /**
+   * The tab a command is for, recorded from here on. A tab can be someone's own
+   * until then: the page `goingTo` replaces, and one the agent may not see, are
+   * left out.
+   */
+  private async use(tabId?: string, goingTo?: string): Promise<Tab> {
+    const tab = this.tab(tabId);
+    if (goingTo === undefined && !this.allows(tab.url)) return tab;
+    this.used.add(tab.targetId);
+    const page = (url: string) => url.split("#", 1)[0];
+    const replaced = goingTo !== undefined && page(goingTo) !== page(tab.url);
+    await this.recorder?.add(tab, replaced ? "next-page" : "this-page");
+    return tab;
+  }
+
   private async openTab(url: string): Promise<Tab> {
     const { targetId } = await this.cdp.send<{ targetId: string }>(
       "Target.createTarget",
       { url: "about:blank" },
     );
-    const tab = await this.attach(targetId);
+    await this.attach(targetId);
+    const tab = await this.use(targetId);
     this.activeTab = targetId;
     if (url !== "about:blank") await this.navigate({ url, tab_id: targetId });
     return tab;
@@ -592,7 +612,7 @@ export class BrowserSession {
     await this.cdp.send("Page.enable", {}, sessionId);
     // Where the tab already is: only navigations from here on are reported.
     const { targetInfo } = await this.cdp.send<{
-      targetInfo: { url: string; title: string };
+      targetInfo: { url: string; title: string; openerId?: string };
     }>("Target.getTargetInfo", { targetId });
     tab.url ||= targetInfo.url;
     tab.title ||= targetInfo.title;
@@ -612,7 +632,8 @@ export class BrowserSession {
       { expression: PAGE_SCRIPT },
       sessionId,
     );
-    await this.recorder?.add(tab);
+    if (this.used.has(targetInfo.openerId ?? "")) this.used.add(targetId);
+    if (this.used.has(targetId)) await this.recorder?.add(tab);
     return tab;
   }
 

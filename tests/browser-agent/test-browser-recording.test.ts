@@ -20,6 +20,7 @@ import {
   type RecordingLine,
   type RecordingOptions,
 } from "@introspection-sdk/browser-agent";
+import type { RecordedAsset } from "../../packages/introspection-browser-agent/src/recording.js";
 import { CdpConnection } from "../../packages/introspection-browser-agent/src/cdp.js";
 import { findChrome, launchChrome, type LaunchedChrome } from "./chrome";
 
@@ -93,7 +94,22 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
         res.setHeader("content-type", "text/javascript");
         return res.end(APP);
       }
+      const { pathname, port } = new URL(req.url!, url);
+      if (pathname === "/pixel") {
+        res.setHeader("content-type", "image/svg+xml");
+        return res.end(
+          `<svg xmlns="http://www.w3.org/2000/svg">${req.url!.length}</svg>`,
+        );
+      }
+      if (pathname === "/other.css") {
+        res.setHeader("content-type", "text/css");
+        return res.end("h1{background:url(pixel?key=SECRET-css-long)}");
+      }
       res.setHeader("content-type", "text/html");
+      if (pathname === "/pictures")
+        return res.end(`<!doctype html><h1>Pictures</h1>
+<link rel="stylesheet" href="http://localhost:${port}/other.css">
+<img src="/pixel?key=SECRET-a"><img src="/pixel?key=SECRET-bb">`);
       // A page this strict refuses an injected <script>.
       res.setHeader(
         "content-security-policy",
@@ -195,7 +211,7 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
       "/b.png",
       " soon",
       "red",
-      "/c.png') blue",
+      "blue",
       "/d(1).png",
       "green",
       "/e.png",
@@ -204,6 +220,39 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
     ])
       expect(text).toContain(kept);
     expect(text).toContain("Really? #1");
+  });
+
+  const assets = () =>
+    linesOf(chunks)
+      .filter((l) => l.event.type === 5)
+      .map((l) => (l.event.data as { payload: RecordedAsset }).payload);
+
+  it.each(["before", "after"])(
+    "keeps the files of a page opened %s recording starts, and no query",
+    async (when) => {
+      if (when === "before") await session.navigate({ url: `${url}pictures` });
+      const recording = await start();
+      if (when === "after") await session.navigate({ url: `${url}pictures` });
+      await recording.stop();
+
+      const images = assets().filter((a) => a.type === "Image");
+      expect(new Set(images.map((a) => a.url)).size).toBe(3);
+      expect(new Set(images.map((a) => a.body)).size).toBe(3);
+      const [sheet] = assets().filter((a) => a.type === "Stylesheet");
+      const text = JSON.stringify(linesOf(chunks));
+      const [, inSheet] = /url\("([^"]+)"\)/.exec(sheet!.body)!;
+      expect(images.map((a) => a.url)).toContain(inSheet);
+      for (const image of images.filter((a) => a.url !== inSheet))
+        expect(text).toContain(`"src":"${image.url}"`);
+      expect(text).not.toContain("SECRET");
+    },
+  );
+
+  it("keeps no files when the page's text is masked", async () => {
+    const recording = await start({ maskText: true });
+    await session.navigate({ url: `${url}pictures` });
+    await recording.stop();
+    expect(assets()).toEqual([]);
   });
 
   it("is not slowed by a page built to look like endless URLs", async () => {
@@ -262,6 +311,82 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
     await until(() => popupSnapshots().length > 0);
     await recording.stop();
     expect(JSON.stringify(popupSnapshots())).toContain("Page one");
+  });
+
+  it("leaves out what a tab showed before the agent first went there", async () => {
+    const { tab_id } = await session.navigate({ url: `${url}pictures` });
+    const agent = await BrowserSession.connect(browser.endpoint);
+    try {
+      const recording = await agent.record({
+        onChunk: async (chunk) => void chunks.push(chunk),
+        onError: (err) => errors.push(err),
+      });
+      await agent.navigate({ url: `${url}two`, tab_id });
+      await recording.flush();
+      const first = JSON.stringify(linesOf(chunks));
+      expect(first).toContain("Page two");
+      expect(first).not.toMatch(/pictures|pixel/i);
+      await agent.navigate({ url: `${url}pictures`, tab_id });
+      await recording.stop();
+    } finally {
+      agent.close();
+    }
+    // From then on it is the agent's tab, its files included.
+    expect(JSON.stringify(linesOf(chunks))).toMatch(
+      /Pictures.*svg\+xml;base64/,
+    );
+    expect(errors).toEqual([]);
+  });
+
+  it("leaves out a page outside the agent's sites", async () => {
+    const { tab_id } = await session.navigate({ url: `${url}pictures` });
+    const agent = await BrowserSession.connect(browser.endpoint, {
+      allowedDomains: ["shop.example.com"],
+    });
+    try {
+      const recording = await agent.record({
+        onChunk: async (chunk) => void chunks.push(chunk),
+        onError: (err) => errors.push(err),
+      });
+      await agent.observe({ tab_id }).catch(() => undefined);
+      await agent.screenshot({ tab_id }).catch(() => undefined);
+      await recording.stop();
+    } finally {
+      agent.close();
+    }
+    expect(linesOf(chunks)).toEqual([]);
+  });
+
+  it("leaves out a tab a person opens in the same browser", async () => {
+    const recording = await start();
+    const known = (await session.tabList()).length;
+    const { webSocketDebuggerUrl } = (await (
+      await fetch(`${browser.endpoint}/json/version`)
+    ).json()) as { webSocketDebuggerUrl: string };
+    const person = new WebSocket(webSocketDebuggerUrl);
+    await new Promise((r) => person.addEventListener("open", r));
+    person.send(
+      JSON.stringify({
+        id: 1,
+        method: "Target.createTarget",
+        params: { url: `${url}two` },
+      }),
+    );
+    let theirs: string | undefined;
+    for (let i = 0; i < 100 && !theirs; i++) {
+      await new Promise((r) => setTimeout(r, 50));
+      const tabs = await session.tabList();
+      theirs = tabs.slice(known).find((t) => t.url.endsWith("two"))?.tab_id;
+    }
+    await session.observe();
+    await recording.flush();
+    expect(theirs).toBeDefined();
+    expect(JSON.stringify(linesOf(chunks))).not.toContain("Page two");
+
+    await session.observe({ tab_id: theirs });
+    await recording.stop();
+    person.close();
+    expect(JSON.stringify(linesOf(chunks))).toContain("Page two");
   });
 
   it("hands over one chunk per flush, and none when nothing changed", async () => {
