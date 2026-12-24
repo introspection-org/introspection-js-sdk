@@ -36,7 +36,12 @@ const page = (
 <a href="https://files.example/report.pdf?signature=SECRET1">Report</a><img src="/chart.png?token=SECRET2">
 <form action="save?key=SECRET3#SECRET4"></form><p style="background:url(/bg.png?token=SECRET5)">Really? #1</p>
 <p>See https://files.example/a?id=(1)&signature=SECRET8 soon</p>
-<p style="background:url('https://files.example/b.png?t=SECRET9') red">Styled</p><ul id="rows"></ul><p id="seen"></p><script src="/app.js"></script></body></html>`;
+<p style="background:url('https://files.example/b.png?t=SECRET9') red">Styled</p>
+<p style="background:url('https://files.example/c.png?id=(1)&token=SECRET10#a(2)SECRET11') blue">Single</p>
+<p style='background:url("https://files.example/d(1).png?id=(1)&token=SECRET12#SECRET13") green'>Double</p>
+<p style='background:url( "/e.png?id=(1)&token=SECRET14" )'>Spaced</p>
+<p style="background:url('/f.png?a=\'(1)&token=SECRET15') teal">Escaped</p>
+<svg><rect style="fill:url(#gradient)"></rect></svg><ul id="rows"></ul><p id="seen"></p><script src="/app.js"></script></body></html>`;
 
 const APP = `document.querySelector("button").onclick = () => {
   const row = document.createElement("li");
@@ -190,6 +195,12 @@ describe.skipIf(!chrome)("recording on Chromium", () => {
       "/b.png",
       " soon",
       "red",
+      "/c.png') blue",
+      "/d(1).png",
+      "green",
+      "/e.png",
+      "teal",
+      "url(#gradient)",
     ])
       expect(text).toContain(kept);
     expect(text).toContain("Really? #1");

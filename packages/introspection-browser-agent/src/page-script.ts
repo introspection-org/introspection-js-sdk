@@ -53,7 +53,15 @@ export const PAGE_SCRIPT = String.raw`(() => {
     const r = e.getBoundingClientRect();
     return r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
   };
+  // Judged on the native type, whatever role the page claims, and remembered
+  // once seen: a "show password" button turns the field into plain text.
+  const secrets = new WeakSet();
+  const isSecret = (e) => {
+    if (e.tagName === "INPUT" && e.type === "password") secrets.add(e);
+    return secrets.has(e);
+  };
   const role = (e) => {
+    if (isSecret(e)) return "password";
     const explicit = e.getAttribute("role");
     if (explicit && ROLES.includes(explicit)) return explicit;
     switch (e.tagName) {

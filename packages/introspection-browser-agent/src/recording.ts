@@ -74,15 +74,32 @@ interface TabState extends RecordedTab {
   broken: boolean;
 }
 
-/** A string that is one URL, whatever its tail holds. */
+/** A string that is one URL, whatever its tail holds; not a quote inside a string. */
 const WHOLE_URL =
-  /"((?:[a-z][a-z0-9+.-]*:)?\/\/[^"\\?#]*)[?#](?:[^"\\]|\\.)*"/gi;
+  /(?<!\\)"((?:[a-z][a-z0-9+.-]*:)?\/\/[^"\\?#]*)[?#](?:[^"\\]|\\.)*"/gi;
 /**
- * A CSS `url()`, which ends where its bracket does, or else a run of characters
- * a URL can hold. Neither rescans text, so a hostile page cannot make this slow.
+ * A CSS `url()`, or else a run of characters a URL can hold. A quoted one ends
+ * at its quote and may hold brackets; a bare one ends at its bracket. A quote
+ * escaped in the CSS is inside it. No part rescans text, so a hostile page
+ * cannot make this slow. `url(#id)` and `data:` carry no address.
  */
-const EMBEDDED_URL =
-  /(url\((?:\\"|')?(?:[a-z][a-z0-9+.-]*:)?\/\/[^\s"'()\\?#]*)([?#][^\s"'()\\]*)?|(?:(?!url\()[^\s"'<>\\])+/gi;
+const CSS_ESCAPE = String.raw`\\\\(?:\\.|[^"\\])`;
+const EMBEDDED_URL = new RegExp(
+  [
+    // Double quotes, which JSON escapes.
+    String.raw`(url\(\s*\\"(?!data:|#)(?:[^"\\?#]|${CSS_ESCAPE}|\\[^"\\])*)(?:[?#](?:[^"\\]|${CSS_ESCAPE}|\\[^"\\])*)?`,
+    String.raw`(url\(\s*'(?!data:|#)(?:[^'"\\?#]|${CSS_ESCAPE}|\\[^\\])*)(?:[?#](?:[^'"\\]|${CSS_ESCAPE}|\\[^\\])*)?`,
+    String.raw`(url\(\s*(?!data:|#)(?:[^\s"'()\\?#]|${CSS_ESCAPE})*)(?:[?#](?:[^\s"'()\\]|${CSS_ESCAPE})*)?`,
+    String.raw`(?:(?!url\()[^\s"'<>\\])+`,
+  ].join("|"),
+  "gi",
+);
+/**
+ * A parameter anywhere else, as in a relative URL in text, or in CSS that rrweb
+ * made absolute and broke, but not a CSS selector such as `&[open=x]`. One pass:
+ * no class holds its own first character.
+ */
+const PARAMETER = /\?[\w.%[\]-]*=|&[\w%][\w.%[\]-]*=|#[\w.%-]+=/;
 /** A relative URL, which only its attribute's name gives away. */
 const RELATIVE_URL_TAIL =
   /("(?:href|xlink:href|src|action|formaction|poster|background|cite|ping)":"(?!data:|#)[^"\\?#]*)[?#](?:[^"\\]|\\.)*"/g;
@@ -91,12 +108,13 @@ const RELATIVE_URL_TAIL =
 function stripUrls(json: string): string {
   return json
     .replace(WHOLE_URL, '"$1"')
-    .replace(EMBEDDED_URL, (run, css?: string) => {
-      if (css) return css;
+    .replace(EMBEDDED_URL, (run, ...groups: (string | undefined)[]) => {
+      const css = groups.slice(0, 3).find((group) => group !== undefined);
+      if (css !== undefined) return css;
       const host = run.indexOf("//");
-      if (host < 0) return run;
-      const tail = run.slice(host).search(/[?#]/);
-      return tail < 0 ? run : run.slice(0, host + tail);
+      const tail = host < 0 ? -1 : run.slice(host).search(/[?#]/);
+      const cut = tail < 0 ? run.search(PARAMETER) : host + tail;
+      return cut < 0 ? run : run.slice(0, cut);
     })
     .replace(RELATIVE_URL_TAIL, '$1"');
 }
