@@ -418,7 +418,7 @@ export class BrowserSession {
         active: true,
       };
     }
-    const tab = await this.use(opts.tab_id);
+    const tab = await this.use(opts.tab_id, opts.url);
     const loaded = this.cdp
       .waitFor(loadEnded(tab), 20_000)
       .catch(() => undefined);
@@ -526,7 +526,8 @@ export class BrowserSession {
     const recorder = await Recorder.create(this.cdp, options);
     this.recorder = recorder;
     for (const tab of this.tabs.values())
-      if (this.used.has(tab.targetId)) await recorder.add(tab);
+      if (this.used.has(tab.targetId) && this.allows(tab.url))
+        await recorder.add(tab);
     return {
       flush: () => recorder.flush(),
       stop: async () => {
@@ -561,10 +562,18 @@ export class BrowserSession {
     return tab;
   }
 
-  private async use(tabId?: string): Promise<Tab> {
+  /**
+   * The tab a command is for, recorded from here on. A tab can be someone's own
+   * until then: the page `goingTo` replaces, and one the agent may not see, are
+   * left out.
+   */
+  private async use(tabId?: string, goingTo?: string): Promise<Tab> {
     const tab = this.tab(tabId);
+    if (goingTo === undefined && !this.allows(tab.url)) return tab;
     this.used.add(tab.targetId);
-    await this.recorder?.add(tab);
+    const page = (url: string) => url.split("#", 1)[0];
+    const replaced = goingTo !== undefined && page(goingTo) !== page(tab.url);
+    await this.recorder?.add(tab, replaced ? "next-page" : "this-page");
     return tab;
   }
 

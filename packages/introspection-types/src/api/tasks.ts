@@ -141,7 +141,8 @@ export interface TaskCreateParams {
   /**
    * Omit for an agent task. `eval` needs the `evals` capability and is the
    * only kind that takes {@link TaskCreateParams.commands}; `simulate` runs
-   * against a simulated user; `process` is internal and refused.
+   * against a simulated user. `process` is internal, and only a running agent
+   * starts its `browser`, so neither can be asked for.
    */
   kind?: Exclude<TaskKind, "process" | "browser">;
   /** Consent to `tasks.commands` against the live sandbox; eval tasks only. */

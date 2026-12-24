@@ -4,12 +4,11 @@ import { stripTypeScriptTypes } from "node:module";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   BrowserSession,
-  captureState,
-  CdpConnection,
   openLiveView,
   type LiveView,
-  type LiveViewOutput,
 } from "@introspection-sdk/browser-agent";
+import { CdpConnection } from "../../packages/introspection-browser-agent/src/cdp.js";
+import type { LiveViewOutput } from "../../packages/introspection-browser-agent/src/live-view.js";
 import { findChrome, launchChrome, type LaunchedChrome } from "./chrome";
 
 const chrome = findChrome();
@@ -204,9 +203,11 @@ describe.skipIf(!chrome)("live view", { timeout: 60_000 }, () => {
       email: "sam@example.test",
       password: "p&ss wörd-1",
     });
-    const { cookies } = await captureState(hosted.endpoint, {
-      domains: ["127.0.0.1"],
-    });
+    const signedIn = await CdpConnection.connect(hosted.endpoint);
+    const { cookies } = await signedIn.send<{ cookies: { name: string }[] }>(
+      "Storage.getCookies",
+    );
+    signedIn.close();
     expect(cookies.map((cookie) => cookie.name).sort()).toEqual([
       "session",
       "sso",

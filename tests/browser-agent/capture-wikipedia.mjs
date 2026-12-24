@@ -11,7 +11,11 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { BrowserSession, JevDriver } from "@introspection-sdk/browser-agent";
+import {
+  BrowserSession,
+  DecisionDriver,
+  jevModel,
+} from "@introspection-sdk/browser-agent";
 
 const out = process.argv[2];
 const profile = mkdtempSync(join(tmpdir(), "cap-"));
@@ -57,8 +61,8 @@ try {
   const result = await session.run({
     goal,
     drivers: [
-      new JevDriver({
-        apiKey: process.env.TYPESAFE_API_KEY,
+      new DecisionDriver({
+        models: [jevModel({ apiKey: process.env.TYPESAFE_API_KEY })],
         slots: { search: "Chromium" },
       }),
     ],
