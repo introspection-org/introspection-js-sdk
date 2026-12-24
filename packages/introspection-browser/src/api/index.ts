@@ -41,6 +41,10 @@ export type {
   MountedLiveView,
   MountLiveViewOptions,
 } from "./live-view.js";
+export type {
+  ShowTaskBrowserOptions,
+  TaskBrowserView,
+} from "./task-browser.js";
 export type { LiveViewInput, LiveViewOutput } from "@introspection-sdk/types";
 export {
   IntrospectionApiClient,

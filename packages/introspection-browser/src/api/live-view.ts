@@ -13,6 +13,8 @@ export interface MountLiveViewOptions {
   onClosed?: () => void;
   /** Names the view for a screen reader. */
   label?: string;
+  /** Only shows the browser: sends nothing, and keeps the page's own shape. */
+  readOnly?: boolean;
 }
 
 export interface MountedLiveView {
@@ -89,6 +91,18 @@ export function mountLiveView(
     else if (message.type === "page") options.onPage?.(message.url);
     else if (message.type === "closed") options.onClosed?.();
   });
+
+  if (options.readOnly) {
+    canvas.style.objectFit = "contain";
+    field.remove();
+    return {
+      focus: () => undefined,
+      unmount: () => {
+        abort.abort();
+        root.remove();
+      },
+    };
+  }
 
   const on = <K extends keyof HTMLElementEventMap>(
     target: HTMLElement,

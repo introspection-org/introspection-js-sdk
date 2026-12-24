@@ -103,6 +103,25 @@ as soon as it's provisioned; omit to use the deployment default. Clamped to the
 task timeout. When no `runtime_id` is supplied, pass `agent_name` to select a
 named recipe agent instead.
 
+### Watching a task's browser
+
+`showTaskBrowser` puts the agent's browser in your page, live. It is only for
+watching: no click or key reaches the browser.
+
+```typescript
+const view = client.showTaskBrowser(
+  taskId,
+  document.getElementById("browser")!, // give it a size
+  { onPage: (site) => (title.textContent = site) },
+);
+
+view.close(); // stops watching; the agent carries on
+```
+
+It waits while the browser starts, reconnects by itself, and asks for a sharper
+picture when the element grows. A browser at Browserbase is shown on
+Browserbase's own live page. Only the member whose task it is may watch.
+
 ### Environments
 
 The session cookie is a signed `browser_session` JWT named for its environment
