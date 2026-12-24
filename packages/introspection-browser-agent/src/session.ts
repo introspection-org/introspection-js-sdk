@@ -1,6 +1,11 @@
 import { CdpConnection, type CdpConnectOptions, type CdpEvent } from "./cdp.js";
 import { MAX_PRESS_KEYS, parseChord } from "./keys.js";
 import { PAGE_SCRIPT, PAGE_SCRIPT_VERSION } from "./page-script.js";
+import {
+  Recorder,
+  type Recording,
+  type RecordingOptions,
+} from "./recording.js";
 import { runDriverLadder, type RunOptions, type RunResult } from "./run.js";
 import {
   BrowserError,
@@ -94,6 +99,7 @@ export class BrowserSession {
   /** Attachments under way: a tab is listed before its page script is in. */
   private readonly attaching = new Map<string, Promise<Tab>>();
   private activeTab: string | null = null;
+  private recorder: Recorder | null = null;
   private readonly eventListeners = new Set<(event: BrowserEvent) => void>();
 
   private constructor(
@@ -507,6 +513,26 @@ export class BrowserSession {
     return runDriverLadder(this, options);
   }
 
+  /**
+   * Records every tab, open now or later, until `stop`. Stop it before
+   * `close`, which drops whatever has not been handed over yet.
+   */
+  async record(options: RecordingOptions): Promise<Recording> {
+    if (this.recorder) {
+      throw new BrowserError("invalid_argument", "already recording");
+    }
+    const recorder = await Recorder.create(this.cdp, options);
+    this.recorder = recorder;
+    for (const tab of this.tabs.values()) await recorder.add(tab);
+    return {
+      flush: () => recorder.flush(),
+      stop: async () => {
+        await recorder.stop();
+        if (this.recorder === recorder) this.recorder = null;
+      },
+    };
+  }
+
   /** Whether the agent may see and act on `url`. */
   allows(url: string): boolean {
     return (
@@ -585,6 +611,7 @@ export class BrowserSession {
       { expression: PAGE_SCRIPT },
       sessionId,
     );
+    await this.recorder?.add(tab);
     return tab;
   }
 
