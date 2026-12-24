@@ -151,8 +151,11 @@ function requestAttributes(
   };
 }
 
+/** Without what a form already holds, which the browser driver gives the model for each field. */
 function questionsText(context: ClassifierContext): string {
-  return JSON.stringify(context.questions);
+  return JSON.stringify(context.questions, (key, value: unknown) =>
+    key === "current_value" ? undefined : value,
+  );
 }
 
 /** Record the outcome; returns the `error.type` of a failed call. */

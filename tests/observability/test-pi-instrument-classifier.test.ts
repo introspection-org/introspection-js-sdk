@@ -172,13 +172,17 @@ describe("instrumentClassifier", () => {
     const { tracer, spans } = setup();
     const host = new Host();
     instrumentClassifier(host, { tracer });
+    let asked: ClassifierContext | undefined;
     const driver = new DecisionDriver({
       telemetry: { tracer },
       models: [
         {
           provider: "typesafe",
           model: "jev-latest",
-          ask: () => host.classify(model("typesafe", "jev-latest"), CONTEXT),
+          ask: (request: ClassifierContext) => {
+            asked = request;
+            return host.classify(model("typesafe", "jev-latest"), request);
+          },
         } as never,
       ],
     });
@@ -194,6 +198,13 @@ describe("instrumentClassifier", () => {
           scroll: { y: 0, height: 600, viewport: 600 },
           elements: [
             { element: "el_1", role: "button", name: "Go", actions: ["click"] },
+            {
+              element: "el_2",
+              role: "textbox",
+              name: "Code",
+              value: "one-time 4821",
+              actions: ["type"],
+            },
           ],
           next_cursor: null,
         },
@@ -206,6 +217,9 @@ describe("instrumentClassifier", () => {
     expect(spans()).toHaveLength(1);
     const { name, attributes } = spans()[0]!;
     expect(name).toBe("decide jev-latest");
+    expect(JSON.stringify(asked?.questions)).toContain("one-time 4821");
+    expect(attributes["introspection.decision.questions"]).toContain('"Code"');
+    expect(JSON.stringify(attributes)).not.toContain("one-time 4821");
     expect(
       JSON.parse(attributes["introspection.decision.answers"] as string),
     ).toEqual(ANSWERS);
