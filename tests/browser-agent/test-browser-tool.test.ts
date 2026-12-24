@@ -3,17 +3,19 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import {
   BrowserSession,
-  DEFAULT_GATE_POLICY,
   GatedDriver,
   createBrowserTool,
-  historyText,
-  renderTable,
-  reviewReason,
   type Decision,
   type Driver,
   type Observation,
   type StepInput,
 } from "@introspection-sdk/browser-agent";
+import {
+  DEFAULT_GATE_POLICY,
+  reviewReason,
+} from "../../packages/introspection-browser-agent/src/drivers/gated.js";
+import { historyText } from "../../packages/introspection-browser-agent/src/drivers/types.js";
+import { renderTable } from "../../packages/introspection-browser-agent/src/table.js";
 import {
   findChrome,
   launchChrome,

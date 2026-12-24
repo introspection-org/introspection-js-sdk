@@ -16,11 +16,11 @@ import {
 } from "vitest";
 import {
   BrowserSession,
-  CdpConnection,
   type RecordingChunk,
   type RecordingLine,
   type RecordingOptions,
 } from "@introspection-sdk/browser-agent";
+import { CdpConnection } from "../../packages/introspection-browser-agent/src/cdp.js";
 import { findChrome, launchChrome, type LaunchedChrome } from "./chrome";
 
 const require = createRequire(import.meta.url);

@@ -15,16 +15,16 @@ import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
 import type { Polly } from "@pollyjs/core";
 import {
   ClaudeDriver,
-  DECISION_OPS,
-  JevDriver,
   OpenAICompatibleDriver,
-  USAGE_MISSING,
-  renderTable,
   type Decision,
   type Driver,
   type Observation,
   type StepRecord,
 } from "@introspection-sdk/browser-agent";
+import { DECISION_OPS } from "../../packages/introspection-browser-agent/src/drivers/types.js";
+import { renderTable } from "../../packages/introspection-browser-agent/src/table.js";
+import { USAGE_MISSING } from "../../packages/introspection-browser-agent/src/telemetry.js";
+import { jevDriver } from "./jev-fake.js";
 import {
   ensureEnvVarsForReplay,
   pollyEndpoints,
@@ -112,14 +112,14 @@ function recorded(name: string, envVars: string[]): { active: () => boolean } {
   return { active: () => polly !== null };
 }
 
-describe("JevDriver on a real Wikipedia trajectory (recorded)", () => {
+describe("DecisionDriver on Jev on a real Wikipedia trajectory (recorded)", () => {
   const polly = recorded("browser-agent-jev-wikipedia", ["TYPESAFE_API_KEY"]);
 
   it.each(TRAJECTORY.steps.map((step, i) => [i, step] as const))(
     "step %i makes the decision the live run made",
     async (i, step) => {
       if (!polly.active()) return;
-      const d = await new JevDriver({
+      const d = await jevDriver({
         apiKey: process.env.TYPESAFE_API_KEY,
         baseUrl: pollyEndpoints.typesafe.base,
         slots: TRAJECTORY.slots,
