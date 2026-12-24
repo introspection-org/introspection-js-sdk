@@ -8,6 +8,7 @@ import {
 } from "@introspection-sdk/types";
 import {
   ApprovalsApi,
+  BrowsersApi,
   ConversationsApi,
   EventsApi,
   FilesApi,
@@ -78,6 +79,7 @@ export class Runner implements DataPlaneResources {
    */
   readonly connections: AppConnectionsApi;
   // jscpd:ignore-end
+  readonly browsers: BrowsersApi;
 
   constructor(
     private readonly client: IntrospectionClient,
@@ -103,6 +105,7 @@ export class Runner implements DataPlaneResources {
       () => this.spec.runtime_context?.runtime_group_id,
     );
     // jscpd:ignore-end
+    this.browsers = new BrowsersApi(this.guardedHttp());
   }
 
   // --- public accessors ---

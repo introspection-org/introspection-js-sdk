@@ -285,6 +285,26 @@
       },
       "additionalProperties": true
     },
+    "Browser": {
+      "type": "object",
+      "properties": {
+        "allowed_domains": { "type": "array" },
+        "browser_live_view_url": {},
+        "cdp_ws_url": {},
+        "created_at": {},
+        "headless": {},
+        "id": {},
+        "org_id": {},
+        "profile": {},
+        "project_id": {},
+        "session_id": {},
+        "status": {},
+        "task_id": {},
+        "timeout_seconds": {},
+        "updated_at": {}
+      },
+      "additionalProperties": false
+    },
     "ClusteringRunEvent": {
       "type": "object",
       "properties": {
@@ -1873,6 +1893,16 @@
       },
       "additionalProperties": false
     },
+    "Paginated<Browser>": {
+      "type": "object",
+      "properties": {
+        "count": {},
+        "next": {},
+        "records": { "type": "array", "items": { "$ref": "#/$defs/Browser" } },
+        "total_count": {}
+      },
+      "additionalProperties": false
+    },
     "Paginated<Connector>": {
       "type": "object",
       "properties": {
@@ -3301,6 +3331,7 @@
     },
     "ApplicationSecret": { "$ref": "#/$defs/ApplicationSecret" },
     "Approval": { "$ref": "#/$defs/Approval" },
+    "Browser": { "$ref": "#/$defs/Browser" },
     "ConnectPage": { "$ref": "#/$defs/ConnectPage" },
     "ConnectionTokenResult": {
       "anyOf": [
@@ -3371,6 +3402,7 @@
       "$ref": "#/$defs/Paginated<ApplicationSecret>"
     },
     "Paginated<Approval>": { "$ref": "#/$defs/Paginated<Approval>" },
+    "Paginated<Browser>": { "$ref": "#/$defs/Paginated<Browser>" },
     "Paginated<Connector>": { "$ref": "#/$defs/Paginated<Connector>" },
     "Paginated<Conversation>": { "$ref": "#/$defs/Paginated<Conversation>" },
     "Paginated<Credential>": { "$ref": "#/$defs/Paginated<Credential>" },

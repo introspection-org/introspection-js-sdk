@@ -16,7 +16,8 @@
       "exclude-paths": [
         "packages/introspection-aauth-protocol",
         "packages/introspection-aauth-person-server",
-        "packages/introspection-aauth-access-server"
+        "packages/introspection-aauth-access-server",
+        "packages/introspection-browser-agent"
       ]
     },
     "packages/introspection-aauth-protocol": {
@@ -36,6 +37,14 @@
     "packages/introspection-aauth-access-server": {
       "release-type": "node",
       "component": "aauth-access-server",
+      "changelog-path": "CHANGELOG.md",
+      "bump-minor-pre-major": true,
+      "bump-patch-for-minor-pre-major": false
+    },
+    "packages/introspection-browser-agent": {
+      "release-type": "node",
+      "package-name": "@introspection-sdk/browser-agent",
+      "component": "browser-agent",
       "changelog-path": "CHANGELOG.md",
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": false

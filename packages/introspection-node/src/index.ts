@@ -70,6 +70,7 @@ export type {
 // runner.conversations) + HTTP.
 export {
   ApprovalsApi,
+  BrowsersApi,
   ConversationItemsApi,
   ConversationsApi,
   EventsApi,
