@@ -287,22 +287,7 @@
     },
     "Browser": {
       "type": "object",
-      "properties": {
-        "allowed_domains": { "type": "array" },
-        "browser_live_view_url": {},
-        "cdp_ws_url": {},
-        "created_at": {},
-        "headless": {},
-        "id": {},
-        "org_id": {},
-        "profile": {},
-        "project_id": {},
-        "session_id": {},
-        "status": {},
-        "task_id": {},
-        "timeout_seconds": {},
-        "updated_at": {}
-      },
+      "properties": { "expires_at": {}, "id": {}, "live_view_url": {} },
       "additionalProperties": false
     },
     "ClusteringRunEvent": {
