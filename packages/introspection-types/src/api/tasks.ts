@@ -12,7 +12,13 @@ import type { CursorParams, IsoDate, ListParams, Uuid } from "./common.js";
  * `TaskMode`: there are no task modes any more — every agent task is a
  * conversation, and the recipe agent is selected by `agent_name`.
  */
-export type TaskKind = "agent" | "eval" | "simulate" | "process";
+export type TaskKind =
+  | "agent"
+  | "eval"
+  | "simulate"
+  | "process"
+  /** An agent's browser. Only the agent starts one. */
+  | "browser";
 
 export type TaskStatus =
   | "pending"
@@ -137,7 +143,7 @@ export interface TaskCreateParams {
    * only kind that takes {@link TaskCreateParams.commands}; `simulate` runs
    * against a simulated user; `process` is internal and refused.
    */
-  kind?: Exclude<TaskKind, "process">;
+  kind?: Exclude<TaskKind, "process" | "browser">;
   /** Consent to `tasks.commands` against the live sandbox; eval tasks only. */
   commands?: boolean;
   /**

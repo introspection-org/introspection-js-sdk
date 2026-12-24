@@ -265,6 +265,29 @@ describe.skipIf(!chrome)("live view", { timeout: 60_000 }, () => {
     }
   });
 
+  it("shows the newest tab of a browser it joins, not its first empty one", async () => {
+    const agent = await launchChrome(chrome!);
+    const session = await BrowserSession.connect(agent.endpoint);
+    let watching: LiveView | undefined;
+    try {
+      await session.navigate({ url: `${origin}/login`, tab_id: "new" });
+      const seen: LiveViewOutput[] = [];
+      watching = await openLiveView(agent.endpoint, {
+        send: (message) => void seen.push(message),
+      });
+      // Long enough for the tabs Chrome announces by itself.
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(seen.filter((m) => m.type === "page").at(-1)).toEqual({
+        type: "page",
+        url: `${origin}/`,
+      });
+    } finally {
+      watching?.close();
+      session.close();
+      await agent.close();
+    }
+  });
+
   it("tells the person signing in the page's path, never its query", async () => {
     const own = await launchChrome(chrome!);
     const urls: string[] = [];
