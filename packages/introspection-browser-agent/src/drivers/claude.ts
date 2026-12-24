@@ -13,6 +13,7 @@ import {
  * The slice of `@anthropic-ai/sdk`'s client this driver uses. Pass a real
  * `new Anthropic()`; the package takes no dependency on the SDK so a caller
  * that never uses Claude installs nothing for it.
+ * @internal Exported for tests only.
  */
 export interface AnthropicClientLike {
   messages: {

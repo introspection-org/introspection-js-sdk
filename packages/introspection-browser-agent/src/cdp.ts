@@ -33,6 +33,7 @@ export interface CdpConnectOptions {
 /**
  * Accepts the WebSocket URL itself (`ws://…/devtools/browser/…`, or an
  * edge `wss://…/cdp`), or an HTTP endpoint whose `/json/version` names it.
+ * @internal Exported for tests only.
  */
 export async function resolveCdpUrl(
   endpoint: string,
