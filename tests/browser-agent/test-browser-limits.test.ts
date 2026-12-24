@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   BrowserSession,
   CdpConnection,
+  createBrowserTool,
   type Driver,
   type Observation,
 } from "@introspection-sdk/browser-agent";
@@ -24,6 +25,8 @@ describe.skipIf(!chrome)("browser session limits on Chromium", () => {
       const { port } = server.address() as AddressInfo;
       res.setHeader("content-type", "text/html");
       res.end(`<title>${req.url}</title><input type="password" aria-label="Password">
+        <input type="password" role="textbox" aria-label="Passphrase">
+        <button onclick="document.querySelector('[role=textbox]').type = 'text'">Show</button>
         <button onclick="this.textContent = 'Pressed'">Press</button>
         <a href="http://localhost:${port}/outside">Leave</a>`);
     });
@@ -52,6 +55,84 @@ describe.skipIf(!chrome)("browser session limits on Chromium", () => {
     });
     expect(JSON.stringify(result)).not.toContain("hunter2");
     expect(JSON.stringify(result)).toContain("(set)");
+  });
+
+  it("masks a password field whatever role the page gives it, and once shown", async () => {
+    await session.navigate({ url });
+    const element = named(await session.observe(), "Passphrase");
+    const typed = await session.act({
+      element,
+      action: "type",
+      text: "hunter2",
+    });
+    const seen: unknown[] = [typed, await session.observe()];
+    await session.act({
+      element: named(await session.observe(), "Show"),
+      action: "click",
+    });
+    const shown = await session.observe();
+    expect(JSON.stringify([...seen, shown])).not.toContain("hunter2");
+    expect(shown.elements.find((e) => e.name === "Passphrase")).toMatchObject({
+      role: "password",
+      value: "(set)",
+    });
+  });
+
+  it("keeps a typed password out of the next request and the steps", async () => {
+    await session.navigate({ url });
+    const histories: string[] = [];
+    const driver: Driver = {
+      name: "typist",
+      decide: async ({ observation, history }) => {
+        histories.push(JSON.stringify(history));
+        return history.length
+          ? { op: "done", text: "ok" }
+          : {
+              op: "type",
+              element: named(observation, "Password"),
+              text: "hunter2",
+            };
+      },
+    };
+    const stepped: unknown[] = [];
+    const result = await session.run({
+      goal: "g",
+      drivers: [driver],
+      onStep: (step) => stepped.push(step),
+    });
+    expect(result.status).toBe("done");
+    expect(JSON.stringify([histories, stepped, result])).not.toContain(
+      "hunter2",
+    );
+    expect(result.steps[0]).toMatchObject({ op: "type", text: "(set)" });
+    // The page itself did get the value.
+    expect(
+      (await session.observe()).elements.find((e) => e.name === "Password"),
+    ).toMatchObject({ value: "(set)" });
+  });
+
+  it("passes the tool's cancellation into a run", async () => {
+    await session.navigate({ url });
+    const aborter = new AbortController();
+    const tool = createBrowserTool({
+      session,
+      drivers: [
+        {
+          name: "slow",
+          decide: async ({ observation }) => {
+            aborter.abort();
+            return { op: "click", element: named(observation, "Press") };
+          },
+        },
+      ],
+    });
+    expect(
+      await tool.call(
+        { command: "run", goal: "g" },
+        { signal: aborter.signal },
+      ),
+    ).toMatchObject({ status: "aborted", steps: [] });
+    expect(named(await session.observe(), "Press")).toBeDefined();
   });
 
   it("stops a run before its driver sees a page outside the allowed domains", async () => {
