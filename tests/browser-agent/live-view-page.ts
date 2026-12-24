@@ -1,4 +1,7 @@
-import type { LiveViewInput, LiveViewOutput } from "@introspection-sdk/types";
+import type {
+  LiveViewInput,
+  LiveViewOutput,
+} from "@introspection-sdk/browser-agent";
 
 export interface LiveViewConnection {
   send(message: LiveViewInput): void;
@@ -13,29 +16,11 @@ export interface MountLiveViewOptions {
   onClosed?: () => void;
   /** Names the view for a screen reader. */
   label?: string;
-  /** Only shows the browser: sends nothing, and keeps the page's own shape. */
-  readOnly?: boolean;
 }
 
 export interface MountedLiveView {
   focus(): void;
   unmount(): void;
-}
-
-/** Carries a live view over a WebSocket, as JSON. */
-export function liveViewSocket(socket: WebSocket): LiveViewConnection {
-  return {
-    send: (message) => {
-      if (socket.readyState === WebSocket.OPEN)
-        socket.send(JSON.stringify(message));
-    },
-    onMessage: (listener) => {
-      socket.addEventListener("message", (event) =>
-        listener(JSON.parse(event.data as string) as LiveViewOutput),
-      );
-      socket.addEventListener("close", () => listener({ type: "closed" }));
-    },
-  };
 }
 
 const POINTER_BUTTONS = ["left", "middle", "right"] as const;
@@ -91,18 +76,6 @@ export function mountLiveView(
     else if (message.type === "page") options.onPage?.(message.url);
     else if (message.type === "closed") options.onClosed?.();
   });
-
-  if (options.readOnly) {
-    canvas.style.objectFit = "contain";
-    field.remove();
-    return {
-      focus: () => undefined,
-      unmount: () => {
-        abort.abort();
-        root.remove();
-      },
-    };
-  }
 
   const on = <K extends keyof HTMLElementEventMap>(
     target: HTMLElement,

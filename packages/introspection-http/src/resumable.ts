@@ -73,11 +73,6 @@ export interface StreamOptions {
   emitReconnectEvents?: boolean;
   /** Abort the stream (and any in-flight reconnect). */
   signal?: AbortSignal;
-  /**
-   * A `browser` task's run only: the widest its pictures may be, in pixels
-   * (160 to 1920). It never changes the page the agent sees.
-   */
-  width?: number;
 }
 
 /** The readiness phase from a `429` body, when present. */
@@ -354,7 +349,6 @@ export async function* streamResumable(
     try {
       res = await http.stream({
         path,
-        ...(opts.width ? { query: { width: opts.width } } : {}),
         headers: { "Last-Event-ID": st.lastEventId },
         signal: opts.signal,
       });

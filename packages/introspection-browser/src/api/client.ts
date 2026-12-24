@@ -42,11 +42,6 @@ import {
   type RepositoryContentsApi,
 } from "@introspection-sdk/http";
 import type { Environment } from "@introspection-sdk/types";
-import {
-  showTaskBrowser,
-  type ShowTaskBrowserOptions,
-  type TaskBrowserView,
-} from "./task-browser.js";
 import { TasksClient } from "./tasks.js";
 
 export interface IntrospectionApiClientOptions {
@@ -177,32 +172,6 @@ export class IntrospectionApiClient {
    */
   async connect(): Promise<void> {
     await this.exchange();
-  }
-
-  /**
-   * Shows a browser inside `container`, live, to watch and never to use. Give
-   * the container a size; the picture is asked for at that width.
-   *
-   * `browserTaskId` is the agent's browser, a task of its own: a `browser` tool
-   * result names it in `details.browser`, as `{ provider: "introspection", id }`.
-   * It reconnects until that browser closes. Only the member whose task it is
-   * may watch.
-   */
-  showTaskBrowser(
-    browserTaskId: string,
-    container: HTMLElement,
-    options?: ShowTaskBrowserOptions,
-  ): TaskBrowserView {
-    return showTaskBrowser(
-      container,
-      // A browser is one run for its whole life, under its task's own id.
-      (width, signal) =>
-        this.tasks.runs.stream(browserTaskId, browserTaskId, {
-          width,
-          signal,
-        }),
-      options,
-    );
   }
 
   private async exchange(): Promise<void> {

@@ -103,35 +103,6 @@ as soon as it's provisioned; omit to use the deployment default. Clamped to the
 task timeout. When no `runtime_id` is supplied, pass `agent_name` to select a
 named recipe agent instead.
 
-### Watching a task's browser
-
-An agent's browser is a task of its own. Each result of its `browser` tool names it
-in `details.browser`, as `{ provider: "introspection", id }`; a new browser has a new
-`id`. `showTaskBrowser` puts that browser in your page, live. It is only for watching:
-no click or key reaches the browser.
-
-```typescript
-const view = client.showTaskBrowser(
-  browser.id,
-  document.getElementById("browser")!, // give it a size
-  { onPage: (site) => (title.textContent = site) },
-);
-
-view.close(); // stops watching; the agent carries on
-```
-
-It reconnects by itself and asks for a sharper picture when the element grows. Only
-the member whose task it is may watch.
-
-It is a small wrapper around that task's run. To draw it yourself, read
-`client.tasks.runs.stream(browser.id, browser.id)`, whose AG-UI `CUSTOM` events are:
-
-- `browser_page`: `{ url }`, the site now showing.
-- `browser_frame`: `{ data }`, a base64 JPEG of the page.
-- `browser_view`: `{ url, tab }`, sent in place of pictures when Browserbase or Kernel
-  runs the browser: its own live page, to put in an iframe. Whoever holds the address
-  can use the browser, so never store or log it.
-
 ### Environments
 
 The session cookie is a signed `browser_session` JWT named for its environment
