@@ -434,9 +434,16 @@ export class BrowserSession {
     // Without a loader the page only scrolled to a fragment, and nothing loads.
     if (nav.loaderId) await loaded;
     this.activeTab = tab.targetId;
+    // Read from the page: a redirect ends somewhere else than was asked for.
+    const page = (await this.evaluate(
+      tab,
+      "({ url: location.href, title: document.title })",
+    )) as { url: string; title: string };
+    tab.url = page.url;
+    tab.title = page.title;
     return {
       tab_id: tab.targetId,
-      url: opts.url,
+      url: tab.url,
       title: tab.title,
       active: true,
     };
