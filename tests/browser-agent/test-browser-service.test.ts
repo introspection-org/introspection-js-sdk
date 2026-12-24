@@ -34,6 +34,10 @@ describe.skipIf(!chrome)("a browser behind its service", () => {
     });
     service = new BrowserService(session);
     server = createServer(async (req, res) => {
+      if (req.headers.authorization !== "Bearer mine") {
+        res.writeHead(401).end();
+        return;
+      }
       let body = "";
       for await (const chunk of req) body += chunk;
       const { command, args } = JSON.parse(body);
@@ -43,7 +47,11 @@ describe.skipIf(!chrome)("a browser behind its service", () => {
     const { port } = server.address() as AddressInfo;
     remote = await RemoteBrowserSession.connect(`http://127.0.0.1:${port}`, {
       allowedDomains: ["127.0.0.1"],
+      headers: { Authorization: "Bearer mine" },
     });
+    await expect(
+      RemoteBrowserSession.connect(`http://127.0.0.1:${port}`),
+    ).rejects.toThrow(/answered 401/);
   });
 
   afterAll(async () => {

@@ -175,6 +175,8 @@ export class BrowserService {
 
 export interface RemoteBrowserSessionOptions {
   allowedDomains?: string[];
+  /** Sent with every command, such as an Authorization for the service. */
+  headers?: Record<string, string>;
   fetch?: typeof fetch;
 }
 
@@ -200,7 +202,7 @@ export class RemoteBrowserSession implements BrowserSurface {
   private async send<T>(command: string, args: object = {}): Promise<T> {
     const response = await (this.options.fetch ?? fetch)(this.endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { ...this.options.headers, "Content-Type": "application/json" },
       body: JSON.stringify({ command, args }),
     });
     if (!response.ok)
