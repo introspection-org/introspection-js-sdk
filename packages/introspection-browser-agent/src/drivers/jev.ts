@@ -137,6 +137,7 @@ const OPERATIONS: Record<
 /**
  * Jev scores a decision rather than holding a conversation, so its spans are
  * not `chat`; the platform's billing feed counts this operation separately.
+ * @internal Exported for tests only.
  */
 export const JEV_OPERATION = "decide";
 
@@ -146,7 +147,7 @@ interface JevResponse {
   usage?: { input_tokens?: number; output_tokens?: number };
 }
 
-export interface Answer {
+interface Answer {
   choice: string;
   confidence: number;
   probabilities: Record<string, number>;
@@ -157,6 +158,7 @@ export interface Answer {
  * offered, probabilities over exactly those ids that sum to about one and put
  * the choice on top, and every number finite in [0, 1]. Anything else fails
  * the step without acting.
+ * @internal Exported for tests only.
  */
 export function validateAnswer(
   answer: Answer | undefined,
@@ -187,6 +189,7 @@ export function validateAnswer(
   return answer!;
 }
 
+/** @internal Exported for tests only. */
 export function summarizeHead(answer: Answer): HeadSummary {
   const ranked = Object.entries(answer.probabilities ?? {}).sort(
     (a, b) => b[1] - a[1],
