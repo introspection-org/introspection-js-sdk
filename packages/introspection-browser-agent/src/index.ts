@@ -9,6 +9,7 @@ export { BrowserSession, hostAllowed } from "./session.js";
 export type { BrowserSessionOptions, BrowserSurface } from "./session.js";
 export { BrowserService, RemoteBrowserSession } from "./service.js";
 export type {
+  BrowserServiceOptions,
   BrowserServiceReply,
   RemoteBrowserSessionOptions,
 } from "./service.js";

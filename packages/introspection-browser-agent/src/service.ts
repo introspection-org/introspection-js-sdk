@@ -1,5 +1,6 @@
 import { runDriverLadder, type RunOptions, type RunResult } from "./run.js";
 import { hostAllowed, type BrowserSurface } from "./session.js";
+import { BROWSER_COMMANDS, type BrowserCommand } from "./tool.js";
 import {
   BrowserError,
   type BrowserErrorCode,
@@ -118,11 +119,40 @@ const HANDLERS: Record<string, Handler> = {
   screenshot: (session, args) => session.screenshot(tab(args)),
 };
 
+/**
+ * What each command of the `browser` tool sends. `run` chooses its actions on
+ * the caller's side, so allowing it allows every action it can take.
+ */
+const SENDS: Record<BrowserCommand, readonly string[]> = {
+  tabs: [],
+  observe: ["observe"],
+  act: ["act", "click_at"],
+  press: ["press"],
+  scroll: ["scroll"],
+  navigate: ["navigate"],
+  screenshot: ["screenshot"],
+  run: ["observe", "act", "click_at", "press", "scroll", "navigate"],
+};
+
+export interface BrowserServiceOptions {
+  /** The `browser` tool commands the caller may use; all of them when omitted. */
+  commands?: readonly BrowserCommand[];
+}
+
 /** Answers a `RemoteBrowserSession`, beside the browser and away from its caller. */
 export class BrowserService {
   private events: BrowserEvent[] = [];
+  /** `tabs` is always here: a session starts with it, and checks domains by it. */
+  private readonly allowed: ReadonlySet<string>;
 
-  constructor(private readonly session: BrowserSurface) {
+  constructor(
+    private readonly session: BrowserSurface,
+    { commands = BROWSER_COMMANDS }: BrowserServiceOptions = {},
+  ) {
+    for (const command of commands)
+      if (!Object.hasOwn(SENDS, command))
+        throw invalid(`unknown browser command ${command}`);
+    this.allowed = new Set(["tabs", ...commands.flatMap((c) => SENDS[c])]);
     session.onEvent((event) => {
       this.events.push(event);
       // The newest are what a caller acts on, and one may never come back for them.
@@ -139,6 +169,11 @@ export class BrowserService {
           : undefined;
       if (!handler)
         throw new BrowserError("not_allowed", "unknown browser command");
+      if (!this.allowed.has(command as string))
+        throw new BrowserError(
+          "not_allowed",
+          `${command as string} is not one of this browser's commands`,
+        );
       const given = (args ?? {}) as Args;
       if (typeof given !== "object" || Array.isArray(given))
         throw invalid("args must be an object");

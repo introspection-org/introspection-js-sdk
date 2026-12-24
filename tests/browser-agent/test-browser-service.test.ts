@@ -119,4 +119,38 @@ describe.skipIf(!chrome)("a browser behind its service", () => {
     expect(reply).toHaveProperty("error");
     expect(reply).not.toHaveProperty("result");
   });
+
+  it("holds a caller to the commands it was given", async () => {
+    const observing = new BrowserService(session, { commands: ["observe"] });
+    expect(await observing.handle("observe", {})).toHaveProperty("result");
+    expect(await observing.handle("tabs", {})).toHaveProperty("result");
+    for (const [command, args] of [
+      ["act", { element: "el_1", action: "click" }],
+      ["click_at", { x: 1, y: 1 }],
+      ["press", { keys: ["Enter"] }],
+      ["scroll", { direction: "down" }],
+      ["navigate", { url: fixture.url }],
+      ["screenshot", {}],
+    ] as const)
+      expect(await observing.handle(command, args)).toMatchObject({
+        error: { code: "not_allowed" },
+      });
+  });
+
+  it("lets a caller that may run take each of its actions", async () => {
+    const running = new BrowserService(session, { commands: ["run"] });
+    expect(
+      await running.handle("navigate", { url: fixture.url }),
+    ).toHaveProperty("result");
+    expect(await running.handle("observe", {})).toHaveProperty("result");
+    expect(await running.handle("screenshot", {})).toMatchObject({
+      error: { code: "not_allowed" },
+    });
+  });
+
+  it("does not start with a command it does not know", () => {
+    expect(
+      () => new BrowserService(session, { commands: ["cookies" as never] }),
+    ).toThrow(/unknown browser command/);
+  });
 });
