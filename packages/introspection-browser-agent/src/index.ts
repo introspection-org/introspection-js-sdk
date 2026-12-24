@@ -3,7 +3,12 @@ export type { CdpConnectOptions, CdpError, CdpEvent } from "./cdp.js";
 export { launchBrowser } from "./launch.js";
 export type { LaunchedBrowser, LaunchOptions } from "./launch.js";
 export { openLiveView } from "./live-view.js";
-export type { LiveView, LiveViewOptions } from "./live-view.js";
+export type {
+  LiveView,
+  LiveViewInput,
+  LiveViewOptions,
+  LiveViewOutput,
+} from "./live-view.js";
 export { PAGE_SCRIPT, PAGE_SCRIPT_VERSION } from "./page-script.js";
 export { BrowserSession, hostAllowed } from "./session.js";
 export type { BrowserSessionOptions, BrowserSurface } from "./session.js";
