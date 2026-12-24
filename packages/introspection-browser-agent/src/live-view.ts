@@ -28,6 +28,7 @@ export interface LiveView {
 const MAX_TEXT = 4_096;
 /** CDP's code for a tab that is no longer attached. */
 const SESSION_GONE = -32001;
+const TAB_AGE_TIMEOUT_MS = 1_000;
 const BUTTONS = { none: 0, left: 1, right: 2, middle: 4 } as const;
 
 function number(value: unknown, min: number, max: number): number {
@@ -136,6 +137,47 @@ export async function openLiveView(
     tabs.push({ targetId, sessionId, gone, leave });
     await cdp.send("Page.enable", {}, sessionId);
     await show(sessionId);
+  };
+
+  /** Oldest page first. Chrome lists its tabs in no order, so each is asked when its page loaded. */
+  const byAge = async (targetIds: string[]) => {
+    if (targetIds.length < 2) return targetIds;
+    const loadedAt = async (targetId: string) => {
+      const { sessionId } = await cdp.send<{ sessionId: string }>(
+        "Target.attachToTarget",
+        { targetId, flatten: true },
+      );
+      const asked = cdp.send<{ result: { value?: unknown } }>(
+        "Runtime.evaluate",
+        { expression: "performance.timeOrigin", returnByValue: true },
+        sessionId,
+      );
+      try {
+        // A page that is busy, or waits on a dialog, does not answer.
+        const answer = await Promise.race([
+          asked,
+          new Promise<undefined>((resolve) =>
+            setTimeout(resolve, TAB_AGE_TIMEOUT_MS),
+          ),
+        ]);
+        return Number(answer?.result.value) || Infinity;
+      } finally {
+        asked.catch(() => undefined);
+        void cdp
+          .send("Target.detachFromTarget", { sessionId })
+          .catch(() => undefined);
+      }
+    };
+    const ages = await Promise.all(
+      targetIds.map(async (targetId) => ({
+        targetId,
+        // One that closed meanwhile sorts first, and attaching to it does nothing.
+        at: await loadedAt(targetId).catch(() => 0),
+      })),
+    );
+    return ages
+      .sort((a, b) => (a.at === b.at ? 0 : a.at - b.at))
+      .map(({ targetId }) => targetId);
   };
 
   const off = cdp.on(({ method, params, sessionId }) => {
@@ -275,7 +317,6 @@ export async function openLiveView(
     void send({ type: "closed" }).catch(() => undefined);
   };
   try {
-    await cdp.send("Target.setDiscoverTargets", { discover: true });
     const { targetInfos } = await cdp.send<{
       targetInfos: { targetId: string; type: string }[];
     }>("Target.getTargets");
@@ -287,9 +328,12 @@ export async function openLiveView(
           url: "about:blank",
         })),
       });
-    // Chrome lists the newest first, and the last one attached is shown.
-    for (const { targetId } of (control ? pages.slice(0, 1) : pages).reverse())
+    // The last one attached is shown.
+    const targetIds = await byAge(pages.map(({ targetId }) => targetId));
+    for (const targetId of control ? targetIds.slice(-1) : targetIds)
       await inOrder(() => attach(targetId));
+    // Announces the tabs already open too, so only once those are attached.
+    await cdp.send("Target.setDiscoverTargets", { discover: true });
     if (options.url) {
       const { errorText } = await cdp.send<{ errorText?: string }>(
         "Page.navigate",
