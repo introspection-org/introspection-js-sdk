@@ -48,6 +48,7 @@ type ScriptResult = {
   message?: string;
 } & Record<string, unknown>;
 
+/** @internal Exported for tests only. */
 export function hostAllowed(url: string, allowedDomains?: string[]): boolean {
   if (!allowedDomains || allowedDomains.length === 0) return true;
   let host: string;
