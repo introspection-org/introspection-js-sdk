@@ -6,7 +6,13 @@ import type { RecipeTrainingProvider } from "./recipes.js";
  * An endpoint's role. `inference` is a training run's checkpoint the
  * platform deploys on an inference backend ({@link EndpointInference}).
  */
-export type EndpointKind = "llm" | "api" | "mcp" | "training" | "inference";
+export type EndpointKind =
+  "llm" | "api" | "mcp" | "training" | "inference" | "browser";
+
+/** Which browser a project's agents use. */
+export interface EndpointBrowser {
+  provider: "introspection" | "browserbase" | "kernel" | (string & {});
+}
 
 export interface EndpointMetadata {
   mcp_server_id?: string | null;
@@ -181,6 +187,8 @@ export interface Endpoint {
   training_provider?: RecipeTrainingProvider | null;
   /** A `kind: inference` endpoint's deployment; null for other kinds. */
   inference?: EndpointInference | null;
+  /** The browser a `kind: browser` endpoint chooses; null for other kinds. */
+  browser?: EndpointBrowser | null;
   created_by_member_id: Uuid;
   created_at: IsoDate;
   updated_at: IsoDate;
