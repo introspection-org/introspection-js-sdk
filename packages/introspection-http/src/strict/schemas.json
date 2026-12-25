@@ -3049,6 +3049,7 @@
     "TaskCreateResponse": {
       "type": "object",
       "properties": {
+        "browser": { "$ref": "#/$defs/Browser" },
         "run": { "$ref": "#/$defs/TaskRun" },
         "task": { "$ref": "#/$defs/Task" }
       },
@@ -3306,7 +3307,6 @@
     },
     "ApplicationSecret": { "$ref": "#/$defs/ApplicationSecret" },
     "Approval": { "$ref": "#/$defs/Approval" },
-    "Browser": { "$ref": "#/$defs/Browser" },
     "ConnectPage": { "$ref": "#/$defs/ConnectPage" },
     "ConnectionTokenResult": {
       "anyOf": [

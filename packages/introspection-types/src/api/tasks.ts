@@ -1,3 +1,4 @@
+import type { Browser } from "./browsers.js";
 import type { Message, ResumeEntry } from "@ag-ui/core";
 import type { CursorParams, IsoDate, ListParams, Uuid } from "./common.js";
 
@@ -17,7 +18,7 @@ export type TaskKind =
   | "eval"
   | "simulate"
   | "process"
-  /** An agent's browser. Only the agent starts one. */
+  /** An agent's browser, which only the agent starts, or one a person signs in to a website with (`browsers.create()`). */
   | "browser";
 
 export type TaskStatus =
@@ -141,8 +142,8 @@ export interface TaskCreateParams {
   /**
    * Omit for an agent task. `eval` needs the `evals` capability and is the
    * only kind that takes {@link TaskCreateParams.commands}; `simulate` runs
-   * against a simulated user. `process` is internal, and only a running agent
-   * starts its `browser`, so neither can be asked for.
+   * against a simulated user. `process` is internal, and a `browser` comes from
+   * `browsers.create()`, so neither can be asked for here.
    */
   kind?: Exclude<TaskKind, "process" | "browser">;
   /** Consent to `tasks.commands` against the live sandbox; eval tasks only. */
@@ -308,6 +309,8 @@ export interface TaskRun {
 export interface TaskCreateResponse {
   task: Task;
   run: TaskRun;
+  /** The page to sign in on, for a website sign-in alone. */
+  browser?: Browser | null;
 }
 
 export interface TaskRunResponse {
