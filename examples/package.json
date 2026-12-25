@@ -32,7 +32,7 @@
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@opentelemetry/exporter-trace-otlp-proto": "^0.303.0",
     "@opentelemetry/resources": "^3.1.2",
-    "@supabase/supabase-js": "^2.120.0",
+    "@supabase/supabase-js": "^2.121.0",
     "@types/node": "^22.20.8",
     "mcporter": "^0.18.1",
     "tsx": "^4.23.16",
