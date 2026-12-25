@@ -44,7 +44,7 @@
     "@opentelemetry/api": ">=1.10.0",
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "eslint": "^9.39.5",
     "typescript": "6.0.3"
   }
