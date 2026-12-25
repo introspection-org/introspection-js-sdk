@@ -32,14 +32,14 @@
     "check:package": "publint --strict && attw --pack . --profile esm-only"
   },
   "dependencies": {
-    "@aauth/resource": "^3.1.0",
+    "@aauth/resource": "^3.2.0",
     "@introspection-sdk/aauth-protocol": "workspace:*",
-    "jose": "^6.2.12"
+    "jose": "^6.3.1"
   },
   "devDependencies": {
     "@repo/eslint-config": "workspace:*",
     "@repo/typescript-config": "workspace:*",
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "eslint": "^9.39.5",
     "typescript": "6.0.3"
   }

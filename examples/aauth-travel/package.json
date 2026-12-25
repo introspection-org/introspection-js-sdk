@@ -14,27 +14,27 @@
     "clean": "rm -rf .next .turbo node_modules"
   },
   "dependencies": {
-    "@aauth/resource": "^3.1.0",
+    "@aauth/resource": "^3.2.0",
     "@hellocoop/httpsig": "^2.8.0",
     "@introspection-sdk/aauth-resource": "workspace:*",
     "@introspection-sdk/introspection-node": "workspace:*",
     "@introspection-sdk/aauth-person-server": "workspace:*",
-    "jose": "^6.2.12",
-    "next": "^16.4.6",
+    "jose": "^6.3.1",
+    "next": "^16.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "server-only": "^0.0.1",
-    "shiki": "^4.6.0"
+    "shiki": "^4.6.1"
   },
   "devDependencies": {
-    "@aauth/agent": "^4.1.1",
-    "@types/node": "^22.20.7",
-    "@types/react": "^19.3.3",
+    "@aauth/agent": "^4.1.2",
+    "@types/node": "^22.20.8",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "eslint": "^9.39.5",
-    "eslint-config-next": "^16.4.6",
+    "eslint-config-next": "^16.5.3",
     "typescript": "^6.0.3"
   }
 }
