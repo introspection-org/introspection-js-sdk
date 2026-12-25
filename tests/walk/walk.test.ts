@@ -1244,13 +1244,14 @@ walk("SDK end-to-end walk", { concurrent: false }, () => {
         )!;
         // Tool discovery runs behind the grant, so its state is a matter of
         // timing and stays out of the snapshot. A recording that predates
-        // `metadata.integration_id`, `training_provider` or `inference` has
-        // an MCP endpoint's null.
+        // `metadata.integration_id`, `training_provider`, `inference` or
+        // `browser` has an MCP endpoint's null.
         expect(
           stable({
             ...withDefaults(endpoint, {
               training_provider: null,
               inference: null,
+              browser: null,
             }),
             mcp_check: undefined,
             metadata: withDefaults(endpoint.metadata, { integration_id: null }),
@@ -1260,6 +1261,7 @@ walk("SDK end-to-end walk", { concurrent: false }, () => {
             "assertion_claims": null,
             "authorized_application_id": null,
             "base_url": "[url]",
+            "browser": null,
             "created_at": "[timestamp]",
             "created_by_member_id": "[uuid]",
             "credential_refs": [],
@@ -1461,7 +1463,12 @@ walk("SDK end-to-end walk", { concurrent: false }, () => {
         // differs between a warm pod and a baked image; the walk's own key is
         // asserted and the rest left out of the snapshot.
         expect(task.metadata?.suite).toBe("walk");
-        expect(stable({ ...task, metadata: undefined })).toMatchInlineSnapshot(`
+        expect(
+          stable({
+            ...withDefaults(task, { parent_task_id: null }),
+            metadata: undefined,
+          }),
+        ).toMatchInlineSnapshot(`
           {
             "agent": null,
             "completed_at": null,
@@ -1475,6 +1482,7 @@ walk("SDK end-to-end walk", { concurrent: false }, () => {
             "member_id": "[uuid]",
             "metadata": undefined,
             "org_id": "[uuid]",
+            "parent_task_id": null,
             "project_id": "[uuid]",
             "routine_id": null,
             "runtime_group_id": "[uuid]",
@@ -2028,8 +2036,12 @@ walk("SDK end-to-end walk", { concurrent: false }, () => {
         // differs between a warm pod and a baked image; the walk's own key is
         // asserted and the rest left out of the snapshot.
         expect(evalTask.metadata?.suite).toBe("walk");
-        expect(stable({ ...evalTask, metadata: undefined }))
-          .toMatchInlineSnapshot(`
+        expect(
+          stable({
+            ...withDefaults(evalTask, { parent_task_id: null }),
+            metadata: undefined,
+          }),
+        ).toMatchInlineSnapshot(`
             {
               "agent": {
                 "sandbox_status": "provisioning",
@@ -2046,6 +2058,7 @@ walk("SDK end-to-end walk", { concurrent: false }, () => {
               "member_id": "[uuid]",
               "metadata": undefined,
               "org_id": "[uuid]",
+              "parent_task_id": null,
               "project_id": "[uuid]",
               "routine_id": null,
               "runtime_group_id": "[uuid]",
