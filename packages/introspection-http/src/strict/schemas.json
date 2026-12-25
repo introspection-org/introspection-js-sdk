@@ -591,7 +591,6 @@
         "assertion_claims": {},
         "authorized_application_id": {},
         "base_url": {},
-        "browser": { "$ref": "#/$defs/EndpointBrowser" },
         "created_at": {},
         "created_by_member_id": {},
         "credential_refs": { "type": "array" },
@@ -613,17 +612,6 @@
         "training_provider": {},
         "updated_at": {},
         "verify_path": {}
-      },
-      "additionalProperties": false
-    },
-    "EndpointBrowser": {
-      "type": "object",
-      "properties": {
-        "provider": {
-          "type": "object",
-          "properties": { "length": {} },
-          "additionalProperties": false
-        }
       },
       "additionalProperties": false
     },
