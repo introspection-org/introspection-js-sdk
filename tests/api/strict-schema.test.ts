@@ -784,4 +784,20 @@ describe("strict decoding on", () => {
       }),
     ).rejects.toThrow('strict schema: no schema for "NotGenerated"');
   });
+
+  it("models a known website's sign-in fields", async () => {
+    const app = {
+      slug: "example",
+      name: "Example",
+      signed_in_url: "https://example.test/home",
+      sign_out_url: "https://example.test/logout",
+      sessions_url: "https://example.test/sessions",
+      sign_in_hosts: ["login.example.test"],
+      domains: ["example.test"],
+    };
+    const http = client({ data: [app] }, true);
+    await expect(
+      new ConnectorsApi(http).searchCustomApps({ q: "example" }),
+    ).resolves.toEqual([app]);
+  });
 });

@@ -227,6 +227,16 @@ export interface ConnectorApp {
   mcp_url?: string | null;
   /** The vendor's documentation for this server, where the registry knows it. */
   docs_url?: string | null;
+  /** Where a known website lands someone once they have signed in. */
+  signed_in_url?: string | null;
+  /** Opening it ends a session on a known website. */
+  sign_out_url?: string | null;
+  /** Where someone sees and ends their sessions on a known website. */
+  sessions_url?: string | null;
+  /** Other hosts a known website's sign-in opens; a connector's `metadata.sign_in_hosts` replaces them. */
+  sign_in_hosts?: string[];
+  /** The sites one sign-in to a known website covers, subdomains included. */
+  domains?: string[];
 }
 
 export interface ConnectorAppListParams {

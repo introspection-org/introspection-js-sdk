@@ -400,9 +400,14 @@
         "auth_type": {},
         "description": {},
         "docs_url": {},
+        "domains": { "type": "array" },
         "icon_url": {},
         "mcp_url": {},
         "name": {},
+        "sessions_url": {},
+        "sign_in_hosts": { "type": "array" },
+        "sign_out_url": {},
+        "signed_in_url": {},
         "slug": {}
       },
       "additionalProperties": false
@@ -3009,6 +3014,7 @@
         "member_id": {},
         "metadata": {},
         "org_id": {},
+        "parent_task_id": {},
         "project_id": {},
         "routine_id": {},
         "runtime_group_id": {},
