@@ -40,7 +40,7 @@
     "typescript": "6.0.3"
   },
   "dependencies": {
-    "@ag-ui/core": "1.0.5",
+    "@ag-ui/core": "1.0.6",
     "@introspection-sdk/types": "workspace:*",
     "zod": "4.6.7"
   },
