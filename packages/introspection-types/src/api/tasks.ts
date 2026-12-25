@@ -63,6 +63,8 @@ export interface Task {
   agent?: AgentInfo | null;
   /** `key:value` grouping tags stamped on this task. */
   tags?: string[];
+  /** The agent's task that started this one, for a `browser` task. */
+  parent_task_id?: Uuid | null;
 }
 
 /**
