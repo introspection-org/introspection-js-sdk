@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.57.3](https://github.com/introspection-org/introspection-js-sdk/compare/browser-agent-v0.57.2...browser-agent-v0.57.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* **deps:** update dependencies and clear their security alerts ([#724](https://github.com/introspection-org/introspection-js-sdk/issues/724)) ([37b346b](https://github.com/introspection-org/introspection-js-sdk/commit/37b346b347c417e18a0cd175220bc197bec55ce6))
+
 ## 0.57.2 (2026-12-24)
 
 

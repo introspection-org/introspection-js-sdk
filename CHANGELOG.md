@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.69.3](https://github.com/introspection-org/introspection-js-sdk/compare/v0.69.2...v0.69.3) (2026-12-25)
+
+
+### Bug Fixes
+
+* **deps:** update dependencies and clear their security alerts ([#724](https://github.com/introspection-org/introspection-js-sdk/issues/724)) ([37b346b](https://github.com/introspection-org/introspection-js-sdk/commit/37b346b347c417e18a0cd175220bc197bec55ce6))
+
 ## [0.69.2](https://github.com/introspection-org/introspection-js-sdk/compare/v0.69.1...v0.69.2) (2026-12-25)
 
 

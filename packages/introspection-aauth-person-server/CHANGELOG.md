@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.59.1](https://github.com/introspection-org/introspection-js-sdk/compare/aauth-person-server-v0.59.0...aauth-person-server-v0.59.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **deps:** update dependencies and clear their security alerts ([#724](https://github.com/introspection-org/introspection-js-sdk/issues/724)) ([37b346b](https://github.com/introspection-org/introspection-js-sdk/commit/37b346b347c417e18a0cd175220bc197bec55ce6))
+
 ## [0.59.0](https://github.com/introspection-org/introspection-js-sdk/compare/aauth-person-server-v0.58.0...aauth-person-server-v0.59.0) (2026-12-10)
 
 
