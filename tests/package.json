@@ -24,7 +24,7 @@
     "@anthropic-ai/sdk": "^0.124.0",
     "@earendil-works/pi-agent-core": "^1.5.2",
     "@earendil-works/pi-ai": "^1.5.2",
-    "@earendil-works/pi-coding-agent": "^1.5.2",
+    "@earendil-works/pi-coding-agent": "^1.11.0",
     "@hellocoop/httpsig": "^2.8.0",
     "@introspection-sdk/aauth-access-server": "workspace:*",
     "@introspection-sdk/aauth-person-server": "workspace:*",
