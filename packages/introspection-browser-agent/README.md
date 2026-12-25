@@ -175,16 +175,31 @@ new DecisionDriver({
 
 ## Performance and cost
 
-On the same three Wikipedia decisions, Jev answers in about a tenth of a
-second and reads more input than an LLM driver: 7,078, 7,142 and 3,939 input
-tokens, against an estimated 2,200, 2,200 and 1,200 for Claude, because each
-request carries every candidate as JSON and answers a target for every
-operation at once. It is still the cheapest rung: at $0.042 per million input
-tokens with free output, the run costs under a tenth of a cent, against a few
-cents for Claude. `GatedDriver` and `session.run`'s escalation bound how often
-a frontier model is paid for. The
-per-driver table, with prices, is in the platform's
-[browser agents design notes](https://github.com/introspection-org/introspection-cloud/blob/main/docs/design/browser-agents-jev-ultrafast.md#performance-and-cost-by-driver).
+The same three decisions on Wikipedia (type the query, pick the suggestion,
+`done` on the article), with every driver given the same observation:
+
+|                                          | Jev (`jev-latest`)                             | Claude (`claude-opus-5`)                | OpenAI (`gpt-5-mini`)           |
+| ---------------------------------------- | ---------------------------------------------- | --------------------------------------- | ------------------------------- |
+| What it sees                             | On-screen elements as JSON, and on-screen text | Whole page: element table and page text | Same as Claude                  |
+| Input tokens, per step                   | 7,078 / 7,142 / 3,939                          | About 2,200 / 2,200 / 1,200             | About 1,900 / 1,900 / 900       |
+| Output tokens, per step                  | 830 / 834 / 460                                | About 50 to 150, plus any thinking      | About 50 to 150, plus reasoning |
+| Price per million tokens, input / output | $0.042 / free                                  | $5 / $25                                | $0.25 / $2                      |
+| Cost of the three steps                  | $0.0008                                        | About $0.03 to $0.05                    | Under $0.01                     |
+
+Jev's token counts are measured. The Claude and OpenAI figures are estimates
+from the size of each request, so treat them as a lower bound. Prices are the
+ones used for this comparison; check your provider's current ones.
+
+- **Jev is the cheapest, although it reads the most.** Each request carries
+  every candidate as JSON and answers a target for every operation at once. A
+  decision took a median of 120 ms (p90 169 ms) on a separate hotel-booking
+  test page. Claude and OpenAI were not timed.
+- **Escalation bounds the cost.** `GatedDriver` sends a step to the stronger
+  model only when Jev is unsure, and `session.run` moves to the next driver only
+  when the current one is stuck. A run costs the Jev steps plus the escalated
+  ones.
+- **Reading only what is on screen matters most.** It cut Jev's input on the
+  Wikipedia main page from 16,305 tokens to 7,078.
 
 ## Non-JavaScript clients
 
