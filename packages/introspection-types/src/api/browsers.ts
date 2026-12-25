@@ -1,7 +1,8 @@
 import type { IsoDate, Uuid } from "./common.js";
 
-/** A browser opened for one person to sign in to a website with (`/v1/browsers`). */
+/** A browser opened for one person to sign in to a website with. */
 export interface Browser {
+  /** Its task's id. */
   id: Uuid;
   /**
    * A page to show that person in a frame, as `showLogin` in
