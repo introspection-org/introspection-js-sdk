@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.69.2](https://github.com/introspection-org/introspection-js-sdk/compare/v0.69.1...v0.69.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* start a website sign-in through the Tasks API ([#721](https://github.com/introspection-org/introspection-js-sdk/issues/721)) ([a7b10eb](https://github.com/introspection-org/introspection-js-sdk/commit/a7b10ebc1e23912b409043aedd2af2f03679ca17))
+
 ## [0.69.1](https://github.com/introspection-org/introspection-js-sdk/compare/v0.69.0...v0.69.1) (2026-12-24)
 
 
