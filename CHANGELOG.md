@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.70.0](https://github.com/introspection-org/introspection-js-sdk/compare/v0.69.3...v0.70.0) (2026-12-25)
+
+
+### Features
+
+* model the browser an endpoint chooses ([#730](https://github.com/introspection-org/introspection-js-sdk/issues/730)) ([c0297ca](https://github.com/introspection-org/introspection-js-sdk/commit/c0297ca98db86ce1ef1862e56aa1c0b05b3f6b46))
+* model the website login fields ([#728](https://github.com/introspection-org/introspection-js-sdk/issues/728)) ([969cc16](https://github.com/introspection-org/introspection-js-sdk/commit/969cc16860e0bf7f61cf2ade65df643514ad9f1b))
+
 ## [0.69.3](https://github.com/introspection-org/introspection-js-sdk/compare/v0.69.2...v0.69.3) (2026-12-25)
 
 
