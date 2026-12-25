@@ -216,6 +216,7 @@ export interface ConnectorListParams extends CursorParams {
   project?: string;
 }
 
+// jscpd:ignore-start -- interface field list mirroring the wire schema
 export interface ConnectorApp {
   /** Provider-specific application slug accepted by `authorize({ app })`. */
   slug: string;
@@ -238,6 +239,7 @@ export interface ConnectorApp {
   /** The sites one sign-in to a known website covers, subdomains included. */
   domains?: string[];
 }
+// jscpd:ignore-end
 
 export interface ConnectorAppListParams {
   /** Provider catalogue search text. */
